@@ -47,7 +47,7 @@
 <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
         <h3 style="font-size:1rem;">📜 Letzte Ausführungen</h3>
-        <a href="{{ url_for('logs') }}" class="btn btn-ghost btn-sm">Alle anzeigen →</a>
+        <a href="{{ url_for('logs.logs') }}" class="btn btn-ghost btn-sm">Alle anzeigen →</a>
     </div>
     {% if logs %}
     <table>

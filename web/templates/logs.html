@@ -12,7 +12,7 @@
             </p>
         </div>
         {% if total > 0 or doctor_names %}
-        <form method="POST" action="{{ url_for('clear_logs') }}"
+        <form method="POST" action="{{ url_for('logs.clear_logs') }}"
               onsubmit="return confirm('Alle Logs wirklich löschen?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-danger btn-sm">🗑️ Logs leeren</button>
@@ -23,7 +23,7 @@
 
 {% if doctor_names or selected_doctor or selected_status %}
 <div class="card" style="margin-bottom: 1rem; padding: 1rem 1.25rem;">
-    <form method="GET" action="{{ url_for('logs') }}"
+    <form method="GET" action="{{ url_for('logs.logs') }}"
           style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end;">
         <div class="form-group" style="margin-bottom:0; min-width:200px; flex:1;">
             <label for="doctor">Arzt</label>
@@ -45,7 +45,7 @@
         <div style="display:flex; gap:0.5rem;">
             <button type="submit" class="btn btn-primary btn-sm">🔍 Filtern</button>
             {% if selected_doctor or selected_status %}
-            <a href="{{ url_for('logs') }}" class="btn btn-ghost btn-sm">Zurücksetzen</a>
+            <a href="{{ url_for('logs.logs') }}" class="btn btn-ghost btn-sm">Zurücksetzen</a>
             {% endif %}
         </div>
     </form>
@@ -97,14 +97,14 @@
                 margin-top:1.25rem; padding-top:1rem; border-top:1px solid #334155;">
         <div>
             {% if page > 1 %}
-            <a href="{{ url_for('logs', page=page - 1, doctor=selected_doctor or None, status=selected_status or None) }}"
+            <a href="{{ url_for('logs.logs', page=page - 1, doctor=selected_doctor or None, status=selected_status or None) }}"
                class="btn btn-ghost btn-sm">← Zurück</a>
             {% endif %}
         </div>
         <span style="color:#64748b; font-size:0.85rem;">Seite {{ page }} von {{ total_pages }}</span>
         <div>
             {% if page < total_pages %}
-            <a href="{{ url_for('logs', page=page + 1, doctor=selected_doctor or None, status=selected_status or None) }}"
+            <a href="{{ url_for('logs.logs', page=page + 1, doctor=selected_doctor or None, status=selected_status or None) }}"
                class="btn btn-ghost btn-sm">Weiter →</a>
             {% endif %}
         </div>

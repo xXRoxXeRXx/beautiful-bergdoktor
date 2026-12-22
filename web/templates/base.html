@@ -129,13 +129,13 @@
         <h1>BergdoktorBot</h1>
     </div>
     <nav>
-        <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' }}">📊 Dashboard</a>
-        <a href="{{ url_for('doctors') }}" class="{{ 'active' if request.endpoint in ['doctors','add_doctor','edit_doctor'] }}">👨‍⚕️ Ärzte</a>
-        <a href="{{ url_for('logs') }}" class="{{ 'active' if request.endpoint == 'logs' }}">📜 Logs</a>
-        <a href="{{ url_for('settings') }}" class="{{ 'active' if request.endpoint == 'settings' }}">⚙️ Einstellungen</a>
+        <a href="{{ url_for('dashboard.dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard.dashboard' }}">📊 Dashboard</a>
+        <a href="{{ url_for('doctors.doctors') }}" class="{{ 'active' if request.endpoint in ['doctors.doctors','doctors.add_doctor','doctors.edit_doctor'] }}">👨‍⚕️ Ärzte</a>
+        <a href="{{ url_for('logs.logs') }}" class="{{ 'active' if request.endpoint == 'logs.logs' }}">📜 Logs</a>
+        <a href="{{ url_for('settings.settings') }}" class="{{ 'active' if request.endpoint == 'settings.settings' }}">⚙️ Einstellungen</a>
     </nav>
     <div class="sidebar-footer">
-        <form method="POST" action="{{ url_for('logout') }}">
+        <form method="POST" action="{{ url_for('auth.logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit">🚪 Abmelden</button>
         </form>

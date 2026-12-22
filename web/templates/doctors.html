@@ -7,7 +7,7 @@
             <h2>👨‍⚕️ Ärzte</h2>
             <p>Doctolib-Quellen verwalten</p>
         </div>
-        <a href="{{ url_for('add_doctor') }}" class="btn btn-primary">➕ Arzt hinzufügen</a>
+        <a href="{{ url_for('doctors.add_doctor') }}" class="btn btn-primary">➕ Arzt hinzufügen</a>
     </div>
 </div>
 
@@ -45,8 +45,8 @@
                             onclick="toggleDoctor({{ doctor.id }}, this)">
                         {{ '⏸️ Pause' if doctor.active else '▶️ Aktivieren' }}
                     </button>
-                    <a href="{{ url_for('edit_doctor', doctor_id=doctor.id) }}" class="btn btn-ghost btn-sm">✏️ Edit</a>
-                    <form method="POST" action="{{ url_for('delete_doctor', doctor_id=doctor.id) }}"
+                    <a href="{{ url_for('doctors.edit_doctor', doctor_id=doctor.id) }}" class="btn btn-ghost btn-sm">✏️ Edit</a>
+                    <form method="POST" action="{{ url_for('doctors.delete_doctor', doctor_id=doctor.id) }}"
                           onsubmit="return confirm('Arzt &quot;{{ doctor.name }}&quot; wirklich löschen?')">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-danger btn-sm">🗑️</button>
@@ -64,7 +64,7 @@
     <div style="font-size:3rem; margin-bottom:1rem;">👨‍⚕️</div>
     <h3 style="color:#94a3b8; margin-bottom:0.5rem;">Noch keine Ärzte konfiguriert</h3>
     <p style="color:#64748b; margin-bottom:1.5rem; font-size:0.9rem;">Füge deinen ersten Doctolib-Arzt hinzu</p>
-    <a href="{{ url_for('add_doctor') }}" class="btn btn-primary">➕ Arzt hinzufügen</a>
+    <a href="{{ url_for('doctors.add_doctor') }}" class="btn btn-primary">➕ Arzt hinzufügen</a>
 </div>
 {% endif %}
 

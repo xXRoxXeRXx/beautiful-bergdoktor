@@ -29,7 +29,7 @@ jobs:
         python -m py_compile notifications.py
         python -m py_compile database.py
         python -m py_compile entrypoint.py
-        python -m py_compile web/app.py
+        python -m py_compile web/*.py
         echo "✅ Python syntax check passed for all modules"
 
     - name: Test Docker build

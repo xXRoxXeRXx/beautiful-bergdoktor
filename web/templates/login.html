@@ -59,6 +59,7 @@
         {% endfor %}
 
         <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="username">Benutzername</label>
             <input type="text" id="username" name="username" autocomplete="username" required autofocus>
 

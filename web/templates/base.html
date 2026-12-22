@@ -33,10 +33,11 @@
             color: #f1f5f9; background: #0f172a; border-left-color: #3b82f6;
         }
         .sidebar-footer { padding: 1rem 1.5rem; border-top: 1px solid #334155; }
-        .sidebar-footer a {
-            color: #64748b; text-decoration: none; font-size: 0.85rem;
+        .sidebar-footer button {
+            background: none; border: none; padding: 0; cursor: pointer;
+            color: #64748b; font-size: 0.85rem; font-family: inherit;
         }
-        .sidebar-footer a:hover { color: #f1f5f9; }
+        .sidebar-footer button:hover { color: #f1f5f9; }
 
         /* Main */
         .main { flex: 1; padding: 2rem; overflow-y: auto; }
@@ -134,7 +135,10 @@
         <a href="{{ url_for('settings') }}" class="{{ 'active' if request.endpoint == 'settings' }}">⚙️ Einstellungen</a>
     </nav>
     <div class="sidebar-footer">
-        <a href="{{ url_for('logout') }}">🚪 Abmelden</a>
+        <form method="POST" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit">🚪 Abmelden</button>
+        </form>
     </div>
 </div>
 

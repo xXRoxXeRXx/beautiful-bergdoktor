@@ -150,6 +150,7 @@ def login_required(f):
 
 
 @app.route('/login', methods=['GET', 'POST'])
+@csrf_protect
 def login():
     if request.method == 'POST':
         ip = request.remote_addr or '0.0.0.0'
@@ -178,7 +179,9 @@ def login():
     return render_template('login.html')
 
 
-@app.route('/logout')
+@app.route('/logout', methods=['POST'])
+@login_required
+@csrf_protect
 def logout():
     session.clear()
     return redirect(url_for('login'))

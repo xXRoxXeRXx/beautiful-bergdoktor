@@ -17,16 +17,12 @@ from notifications import format_availability_message
 
 app = Flask(__name__)
 
-# C-3: use a stable secret from the environment; generate a one-time fallback
-# with a loud warning so admins know sessions won't survive restarts.
-_secret = os.getenv('FLASK_SECRET_KEY', '')
+# C-3: require a stable secret from the environment – refuse to start if unset
+_secret = os.getenv('FLASK_SECRET_KEY', '').strip()
 if not _secret:
-    _secret = secrets.token_hex(32)
-    print(
-        "[SECURITY WARNING] FLASK_SECRET_KEY is not set. "
-        "A temporary key has been generated – all sessions will be lost on restart. "
-        "Set FLASK_SECRET_KEY in your .env file.",
-        flush=True,
+    raise RuntimeError(
+        "FLASK_SECRET_KEY environment variable must be set. "
+        "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
     )
 app.secret_key = _secret
 

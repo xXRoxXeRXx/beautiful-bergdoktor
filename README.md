@@ -18,11 +18,11 @@ Monitor multiple [Doctolib.de](https://www.doctolib.de/) doctors for appointment
 - Monitor as many doctors as you like
 - Manage doctors, settings and logs via browser dashboard
 - All configuration stored in a persistent SQLite database
-- Instant Telegram alerts when appointments open up
+- Instant Telegram alerts when new appointments open up (with SQLite-backed slot deduplication)
 - Single Docker container — bot loop + web interface in one image
 - Update the check interval without restarting the container
 - Dashboard secured with username / password + CSRF + rate limiting
-- SSRF-safe: only validates and fetches from `*.doctolib.de` URLs
+- SSRF-safe: only validates and fetches from `*.doctolib.de/.fr/.it` URLs
 - Structured error messages (HTTP 403 / 404 / 406 / 429 / 503 mapped to German hints)
 
 ## How It Works
@@ -30,11 +30,11 @@ Monitor multiple [Doctolib.de](https://www.doctolib.de/) doctors for appointment
 ```
 Docker Container
 ├── Bot Loop  (every N minutes)
-│   └── Checks each doctor, logs result, sends Telegram if slots found
+│   └── Checks each doctor, logs result, sends Telegram if new slots are found
 └── Flask Web UI  (:8080)
     ├── Dashboard   – overview and quick test
     ├── Doctors     – add / edit / delete / test individual doctors
-    ├── Logs        – full run history
+    ├── Logs        – paginated & filterable run history
     └── Settings    – Telegram credentials, check interval, upcoming days
 ```
 
@@ -104,7 +104,7 @@ Go to **Settings** to enter your Telegram credentials, then add your doctors und
 
 ### `.env` file
 
-The `.env` file covers deployment secrets only. Everything else is configured in the web dashboard.
+For normal deployments, `.env` only needs the deployment secrets below; Telegram credentials, doctors, and schedules are managed in the web dashboard and stored in SQLite.
 
 | Variable | Required | Description |
 |---|---|---|
@@ -123,6 +123,14 @@ WEB_PORT=8080
 
 > ⚠️ **Never commit `.env` to git.** It is listed in `.gitignore`.
 
+#### Optional legacy environment fallbacks
+
+When running `notifyDoctolibDoctorsAppointment.py`, database values always take precedence, but the bot falls back to environment variables if the corresponding database entries are empty:
+
+- **Telegram & window:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `UPCOMING_DAYS` (default: `15`)
+- **Multiple doctors** (used when no active doctors exist in SQLite): `DOCTOR_<N>_AVAILABILITIES_URL` (required per entry), `DOCTOR_<N>_NAME` (default: `Doctor <N>`), `DOCTOR_<N>_BOOKING_URL` (default: `https://www.doctolib.de/`)
+- **Single-doctor legacy fallback** (used when neither SQLite nor `DOCTOR_<N>_*` is set): `AVAILABILITIES_URL`, `APPOINTMENT_NAME` (default: `Legacy Doctor`), `BOOKING_URL` (default: `https://www.doctolib.de/`)
+
 ### Settings in the Web Dashboard
 
 | Setting | Description | Default |
@@ -131,6 +139,14 @@ WEB_PORT=8080
 | Telegram Chat ID | Group chat ID (negative number) | — |
 | Standard-Zeitraum (Tage vorausschauen) | Global default days ahead to check (0 = today only, up to 365; pre-filled for new doctors and used as fallback when no per-doctor value is set) | 15 |
 | Check-Intervall | Minutes between checks — applied after the next cycle, no restart needed | 5 |
+
+### Slot Deduplication
+
+To avoid repeated alerts for the same open appointments on every check cycle, the bot tracks previously reported slots in the SQLite `notified_slots` table:
+
+- **Enabled by default** via the `notify_only_new` setting in the SQLite `settings` table (default `'true'`; set to `'false'`, `'0'`, or `'no'` in the database to notify on every cycle even for already-seen slots).
+- **Automatic cleanup:** Expired slot entries (dates in the past) are removed before each notification check.
+- **Retry on failure:** Slots are only marked as notified after the Telegram message is delivered successfully, so failed sends are retried on the next cycle.
 
 ### Doctor fields in the Web Dashboard
 
@@ -167,11 +183,20 @@ docker compose build --no-cache && docker compose up -d
 ```
 .
 ├── entrypoint.py                        Single-container entrypoint (bot + web threads)
-├── notifyDoctolibDoctorsAppointment.py  Bot runner: checks doctors, sends Telegram
+├── notifyDoctolibDoctorsAppointment.py  Bot runner: checks doctors, deduplicates, sends Telegram
 ├── checker.py                           Shared Doctolib availability logic + URL validation
-├── database.py                          SQLite layer (doctors, logs, settings)
+├── notifications.py                     Shared Telegram formatting and message delivery
+├── models.py                            Shared domain dataclasses (Doctor, CheckResult)
+├── database.py                          SQLite layer (doctors, logs, settings, notified_slots)
 ├── web/
-│   ├── app.py                           Flask web application (CSRF, rate limiting, auth)
+│   ├── app.py                           Flask application factory and blueprint registration
+│   ├── auth.py                          Login/logout routes and brute-force rate limiting
+│   ├── dashboard.py                     Dashboard overview and manual test-check route
+│   ├── doctors.py                       Doctor CRUD and per-doctor test routes
+│   ├── logs.py                          Paginated & filterable run logs view
+│   ├── settings.py                      Settings management routes
+│   ├── security.py                      CSRF protection and authentication decorators
+│   ├── helpers.py                       Shared web parsing and validation helpers
 │   └── templates/                       Jinja2 HTML templates (dark mode UI)
 ├── Dockerfile                           Single image for bot and web
 ├── docker-compose.yml                   One service, one volume

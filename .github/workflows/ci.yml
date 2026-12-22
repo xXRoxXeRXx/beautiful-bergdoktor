@@ -20,7 +20,7 @@ jobs:
         python-version: '3.11'
 
     - name: Install dependencies
-      run: pip install flask
+      run: pip install -r web/requirements.txt
 
     - name: Python syntax check
       run: |

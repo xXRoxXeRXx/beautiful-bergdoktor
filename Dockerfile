@@ -4,8 +4,9 @@ FROM python:3.11-slim
 # Set working directory
 WORKDIR /app
 
-# Install Flask (only external dependency)
-RUN pip install --no-cache-dir flask
+# Install Python dependencies
+COPY web/requirements.txt ./web/requirements.txt
+RUN pip install --no-cache-dir -r web/requirements.txt
 
 # Copy all application files
 COPY checker.py .

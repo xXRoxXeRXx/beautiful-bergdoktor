@@ -17,7 +17,6 @@ _ALLOWED_SETTINGS = frozenset({
     'telegram_bot_token',
     'telegram_chat_id',
     'upcoming_days',
-    'notify_hourly',
     'interval_minutes',
     'notify_only_new',
 })
@@ -40,7 +39,6 @@ def init_db():
             name               TEXT    NOT NULL,
             availabilities_url TEXT    NOT NULL,
             booking_url        TEXT    NOT NULL DEFAULT 'https://www.doctolib.de/',
-            move_booking_url   TEXT,
             upcoming_days      INTEGER NOT NULL DEFAULT 15,
             active             INTEGER NOT NULL DEFAULT 1,
             created_at         TEXT    NOT NULL DEFAULT (datetime('now')),
@@ -75,7 +73,6 @@ def init_db():
         'telegram_bot_token': '',
         'telegram_chat_id':   '',
         'upcoming_days':      '15',
-        'notify_hourly':      'false',
         'interval_minutes':   '5',
         'notify_only_new':    'true',
     }
@@ -85,12 +82,18 @@ def init_db():
             (key, value)
         )
 
+    # Migration: remove deprecated notify_hourly setting if present
+    c.execute("DELETE FROM settings WHERE key = 'notify_hourly'")
+
     conn.commit()
 
-    # Migration: add upcoming_days column to doctors if it doesn't exist yet
+    # Migration: add upcoming_days column / drop unused move_booking_url column
     existing_cols = [row[1] for row in c.execute('PRAGMA table_info(doctors)').fetchall()]
     if 'upcoming_days' not in existing_cols:
         c.execute('ALTER TABLE doctors ADD COLUMN upcoming_days INTEGER NOT NULL DEFAULT 15')
+        conn.commit()
+    if 'move_booking_url' in existing_cols:
+        c.execute('ALTER TABLE doctors DROP COLUMN move_booking_url')
         conn.commit()
 
     conn.close()
@@ -123,12 +126,12 @@ def get_doctor(doctor_id):
     return dict(doctor) if doctor else None
 
 
-def add_doctor(name, availabilities_url, booking_url, move_booking_url=None, upcoming_days=15):
+def add_doctor(name, availabilities_url, booking_url, upcoming_days=15):
     conn = get_connection()
     conn.execute(
-        '''INSERT INTO doctors (name, availabilities_url, booking_url, move_booking_url, upcoming_days)
-           VALUES (?, ?, ?, ?, ?)''',
-        (name, availabilities_url, booking_url, move_booking_url or None, upcoming_days)
+        '''INSERT INTO doctors (name, availabilities_url, booking_url, upcoming_days)
+           VALUES (?, ?, ?, ?)''',
+        (name, availabilities_url, booking_url, upcoming_days)
     )
     conn.commit()
     conn.close()

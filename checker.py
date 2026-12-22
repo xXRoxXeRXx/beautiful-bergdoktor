@@ -162,7 +162,7 @@ def run_check(doctor: dict, upcoming_days: int) -> dict:
     Check appointment availability for a single doctor on Doctolib.
 
     Args:
-        doctor: dict with keys: name, availabilities_url, booking_url, move_booking_url
+        doctor: dict with keys: name, availabilities_url, booking_url
         upcoming_days: how many days ahead to consider "near future"
 
     Returns:

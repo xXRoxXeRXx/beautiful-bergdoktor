@@ -2,101 +2,149 @@
 {% block content %}
 
 <div class="page-header">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-        <div>
-            <h2>👨‍⚕️ Ärzte</h2>
-            <p>Doctolib-Quellen verwalten</p>
-        </div>
-        <a href="{{ url_for('doctors.add_doctor') }}" class="btn btn-primary">➕ Arzt hinzufügen</a>
+    <div>
+        <h2>Ärzte</h2>
+        <p>Doctolib-Quellen verwalten und einzeln testen</p>
     </div>
+    <a href="{{ url_for('doctors.add_doctor') }}" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span>Arzt hinzufügen</span>
+    </a>
 </div>
 
 {% if doctors %}
-<div class="card">
-    <table>
-        <thead>
+<div class="card card-flush">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Status</th>
+                    <th>Booking URL</th>
+                    <th class="text-right">Aktionen</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for doctor in doctors %}
             <tr>
-                <th>Name</th>
-                <th>Status</th>
-                <th>Booking URL</th>
-                <th style="text-align:right;">Aktionen</th>
+                <td><strong>{{ doctor.name }}</strong></td>
+                <td>
+                    {% if doctor.active %}
+                    <span class="badge badge-green"><span class="badge-dot"></span>Aktiv</span>
+                    {% else %}
+                    <span class="badge badge-gray"><span class="badge-dot"></span>Pausiert</span>
+                    {% endif %}
+                </td>
+                <td class="td-url">
+                    {% if doctor.booking_url %}
+                    <a href="{{ doctor.booking_url }}" target="_blank" rel="noopener noreferrer" class="url-link" title="{{ doctor.booking_url }}">
+                        {{ doctor.booking_url[:60] }}{% if doctor.booking_url|length > 60 %}…{% endif %}
+                    </a>
+                    {% else %}
+                    <span class="text-muted">–</span>
+                    {% endif %}
+                </td>
+                <td class="text-right">
+                    <div class="action-group">
+                        <button class="btn btn-ghost btn-sm" onclick="testDoctor({{ doctor.id }}, this)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polygon points="5 3 19 12 5 21 5 3"/>
+                            </svg>
+                            <span>Test</span>
+                        </button>
+                        <button class="btn btn-ghost btn-sm" id="toggle-btn-{{ doctor.id }}"
+                                onclick="toggleDoctor({{ doctor.id }}, this)">
+                            {{ 'Pausieren' if doctor.active else 'Aktivieren' }}
+                        </button>
+                        <a href="{{ url_for('doctors.edit_doctor', doctor_id=doctor.id) }}" class="btn btn-ghost btn-sm">
+                            Bearbeiten
+                        </a>
+                        <form method="POST" action="{{ url_for('doctors.delete_doctor', doctor_id=doctor.id) }}"
+                              onsubmit="return confirm('Arzt &quot;{{ doctor.name }}&quot; wirklich löschen?')">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-danger btn-sm btn-icon" title="Löschen" aria-label="Arzt löschen">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="3 6 5 6 21 6"/>
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                                    <path d="M10 11v6M14 11v6"/>
+                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                                </svg>
+                            </button>
+                        </form>
+                    </div>
+                    <div id="result-{{ doctor.id }}" class="inline-result"></div>
+                </td>
             </tr>
-        </thead>
-        <tbody>
-        {% for doctor in doctors %}
-        <tr>
-            <td><strong>{{ doctor.name }}</strong></td>
-            <td>
-                {% if doctor.active %}
-                <span class="badge badge-green">● Aktiv</span>
-                {% else %}
-                <span class="badge badge-gray">○ Inaktiv</span>
-                {% endif %}
-            </td>
-            <td style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                <a href="{{ doctor.booking_url }}" target="_blank" style="color:#60a5fa; font-size:0.82rem;">
-                    {{ doctor.booking_url[:60] }}{% if doctor.booking_url|length > 60 %}…{% endif %}
-                </a>
-            </td>
-            <td style="text-align:right;">
-                <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
-                    <button class="btn btn-ghost btn-sm" onclick="testDoctor({{ doctor.id }}, this)">🧪 Test</button>
-                    <button class="btn btn-ghost btn-sm" id="toggle-btn-{{ doctor.id }}"
-                            onclick="toggleDoctor({{ doctor.id }}, this)">
-                        {{ '⏸️ Pause' if doctor.active else '▶️ Aktivieren' }}
-                    </button>
-                    <a href="{{ url_for('doctors.edit_doctor', doctor_id=doctor.id) }}" class="btn btn-ghost btn-sm">✏️ Edit</a>
-                    <form method="POST" action="{{ url_for('doctors.delete_doctor', doctor_id=doctor.id) }}"
-                          onsubmit="return confirm('Arzt &quot;{{ doctor.name }}&quot; wirklich löschen?')">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-danger btn-sm">🗑️</button>
-                    </form>
-                </div>
-                <div id="result-{{ doctor.id }}" style="margin-top:0.5rem; font-size:0.82rem; text-align:right; display:none;"></div>
-            </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-    </table>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
 </div>
 {% else %}
-<div class="card" style="text-align:center; padding:3rem;">
-    <div style="font-size:3rem; margin-bottom:1rem;">👨‍⚕️</div>
-    <h3 style="color:#94a3b8; margin-bottom:0.5rem;">Noch keine Ärzte konfiguriert</h3>
-    <p style="color:#64748b; margin-bottom:1.5rem; font-size:0.9rem;">Füge deinen ersten Doctolib-Arzt hinzu</p>
-    <a href="{{ url_for('doctors.add_doctor') }}" class="btn btn-primary">➕ Arzt hinzufügen</a>
+<div class="card">
+    <div class="empty-state">
+        <div class="empty-state-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/>
+                <path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/>
+                <circle cx="20" cy="10" r="2"/>
+            </svg>
+        </div>
+        <h3>Noch keine Ärzte konfiguriert</h3>
+        <p>Füge deinen ersten Doctolib-Arzt hinzu, um freie Termine automatisch zu überwachen.</p>
+        <a href="{{ url_for('doctors.add_doctor') }}" class="btn btn-primary">Arzt hinzufügen</a>
+    </div>
 </div>
 {% endif %}
 
 <script>
 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
 
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function isWarningMessage(msg) {
+    return /429|503|rate-?limit|nicht erreichbar/i.test(String(msg ?? ''));
+}
+
 async function toggleDoctor(id, btn) {
     btn.disabled = true;
-    const res = await fetch(`/doctors/${id}/toggle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `csrf_token=${encodeURIComponent(csrfToken)}`,
-    });
-    if (res.ok) {
-        const data = await res.json();
-        const isActive = data.active;
-        // Button-Text aktualisieren
-        btn.textContent = isActive ? '⏸️ Pause' : '▶️ Aktivieren';
-        // Status-Badge aktualisieren
-        const row = btn.closest('tr');
-        const badge = row.querySelector('.badge');
-        badge.className = isActive ? 'badge badge-green' : 'badge badge-gray';
-        badge.textContent = isActive ? '● Aktiv' : '○ Inaktiv';
+    try {
+        const res = await fetch(`/doctors/${id}/toggle`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: `csrf_token=${encodeURIComponent(csrfToken)}`,
+        });
+        if (res.ok) {
+            const data = await res.json();
+            const isActive = data.active;
+            btn.textContent = isActive ? 'Pausieren' : 'Aktivieren';
+            const row = btn.closest('tr');
+            const badge = row.querySelector('.badge');
+            badge.className = isActive ? 'badge badge-green' : 'badge badge-gray';
+            badge.innerHTML = isActive
+                ? '<span class="badge-dot"></span>Aktiv'
+                : '<span class="badge-dot"></span>Pausiert';
+        }
+    } finally {
+        btn.disabled = false;
     }
-    btn.disabled = false;
 }
 
 async function testDoctor(id, btn) {
     const resultDiv = document.getElementById('result-' + id);
-    const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+    const originalHtml = btn.innerHTML;
     btn.disabled = true;
-    btn.textContent = '⏳';
+    btn.textContent = 'Prüfe...';
     resultDiv.style.display = 'none';
 
     try {
@@ -109,18 +157,20 @@ async function testDoctor(id, btn) {
         if (data.success) {
             const slots = data.slots_total;
             resultDiv.innerHTML = slots > 0
-                ? `<span class="badge badge-green">${slots} Slot(s)</span>`
-                : `<span class="badge badge-gray">0 Slots</span>`;
+                ? `<span class="badge badge-green"><span class="badge-dot"></span>${escapeHtml(slots)} ${slots === 1 ? 'Termin' : 'Termine'}</span>`
+                : `<span class="badge badge-gray">0 Termine</span>`;
+        } else if (isWarningMessage(data.error)) {
+            resultDiv.innerHTML = `<span class="badge badge-amber"><span class="badge-dot"></span>${escapeHtml(data.error)}</span>`;
         } else {
-            resultDiv.innerHTML = `<span class="badge badge-red">❌ ${data.error}</span>`;
+            resultDiv.innerHTML = `<span class="badge badge-red"><span class="badge-dot"></span>${escapeHtml(data.error)}</span>`;
         }
         resultDiv.style.display = 'block';
-    } catch(e) {
-        resultDiv.innerHTML = `<span class="badge badge-red">❌ Netzwerkfehler</span>`;
+    } catch (e) {
+        resultDiv.innerHTML = `<span class="badge badge-red"><span class="badge-dot"></span>Netzwerkfehler</span>`;
         resultDiv.style.display = 'block';
     } finally {
         btn.disabled = false;
-        btn.textContent = '🧪 Test';
+        btn.innerHTML = originalHtml;
     }
 }
 </script>

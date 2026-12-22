@@ -2,87 +2,193 @@
 {% block content %}
 
 <div class="page-header">
-    <h2>📊 Dashboard</h2>
-    <p>Übersicht und Schnelltest</p>
+    <div>
+        <h2>Dashboard</h2>
+        <p>Übersicht deiner Doctolib-Überwachung und Schnelltest</p>
+    </div>
 </div>
 
+<!-- KPI Stat Cards -->
 <div class="card-grid">
     <div class="stat-card">
-        <div class="stat-label">Aktive Ärzte</div>
+        <div class="stat-header">
+            <span class="stat-label">Aktive Ärzte</span>
+            <span class="stat-icon stat-icon-green">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                </svg>
+            </span>
+        </div>
         <div class="stat-value">{{ doctors | selectattr('active', 'equalto', 1) | list | length }}</div>
     </div>
+
     <div class="stat-card">
-        <div class="stat-label">Gesamt Ärzte</div>
+        <div class="stat-header">
+            <span class="stat-label">Gesamt Ärzte</span>
+            <span class="stat-icon stat-icon-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+            </span>
+        </div>
         <div class="stat-value">{{ doctors | length }}</div>
     </div>
+
     <div class="stat-card">
-        <div class="stat-label">Upcoming Days</div>
-        <div class="stat-value">{{ settings.upcoming_days | default('15') }}</div>
+        <div class="stat-header">
+            <span class="stat-label">Standard-Zeitraum</span>
+            <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                    <line x1="16" y1="2" x2="16" y2="6"/>
+                    <line x1="8" y1="2" x2="8" y2="6"/>
+                    <line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+            </span>
+        </div>
+        <div class="stat-value">{{ settings.upcoming_days | default('15') }}<span class="stat-unit">Tage</span></div>
     </div>
+
     <div class="stat-card">
-        <div class="stat-label">Interval</div>
-        <div class="stat-value" style="font-size:1.4rem">{{ settings.interval_minutes | default('5') }} min</div>
+        <div class="stat-header">
+            <span class="stat-label">Check-Intervall</span>
+            <span class="stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/>
+                    <polyline points="12 6 12 12 16 14"/>
+                </svg>
+            </span>
+        </div>
+        <div class="stat-value">{{ settings.interval_minutes | default('5') }}<span class="stat-unit">min</span></div>
     </div>
 </div>
 
 <!-- Quick Test -->
-<div class="card" style="margin-bottom: 1.5rem;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+<div class="card mb-4">
+    <div class="card-header" style="margin-bottom:0;">
         <div>
-            <h3 style="font-size:1rem;">🧪 Schnelltest</h3>
-            <p style="color:#64748b; font-size:0.85rem; margin-top:0.2rem;">Alle aktiven Ärzte prüfen + Telegram-Nachricht senden (wenn Slots gefunden)</p>
+            <h3 class="card-title">Schnelltest</h3>
+            <p class="card-subtitle">Alle aktiven Ärzte sofort prüfen und bei freien Terminen per Telegram benachrichtigen</p>
         </div>
-        <button class="btn btn-success" onclick="runTest()" id="test-btn">▶ Test starten</button>
+        <button class="btn btn-primary" onclick="runTest()" id="test-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            <span>Test starten</span>
+        </button>
     </div>
+
     <div id="test-result">
-        <table>
-            <thead><tr><th>Arzt</th><th>Slots</th><th>Frühester Termin</th><th>Status</th></tr></thead>
-            <tbody id="test-tbody"></tbody>
-        </table>
-        <div id="tg-status" style="margin-top:0.75rem; font-size:0.88rem;"></div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Arzt</th>
+                        <th>Slots</th>
+                        <th>Termin verfügbar</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="test-tbody"></tbody>
+            </table>
+        </div>
+        <div id="tg-status"></div>
     </div>
 </div>
 
 <!-- Recent Logs -->
-<div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="font-size:1rem;">📜 Letzte Ausführungen</h3>
+<div class="card card-flush">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title">Letzte Ausführungen</h3>
+            <p class="card-subtitle">Die 10 neuesten Check-Ergebnisse</p>
+        </div>
         <a href="{{ url_for('logs.logs') }}" class="btn btn-ghost btn-sm">Alle anzeigen →</a>
     </div>
+
     {% if logs %}
-    <table>
-        <thead><tr><th>Zeit</th><th>Arzt</th><th>Slots</th><th>Status</th></tr></thead>
-        <tbody>
-        {% for log in logs %}
-        <tr>
-            <td class="log-entry">{{ log.timestamp[:19] }}</td>
-            <td>{{ log.doctor_name }}</td>
-            <td>{{ log.slots_found }}</td>
-            <td>
-                {% if log.status == 'success' %}
-                <span class="badge badge-green">✅ OK</span>
-                {% else %}
-                <span class="badge badge-red">❌ Fehler</span>
-                {% endif %}
-            </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-    </table>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Zeitpunkt</th>
+                    <th>Arzt</th>
+                    <th>Slots</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for log in logs %}
+            {% set msg_text = log.message | default('') %}
+            {% set is_warn = ('429' in msg_text) or ('503' in msg_text) or ('Rate-Limit' in msg_text) %}
+            <tr>
+                <td class="td-mono nowrap">{{ log.timestamp[:19] }}</td>
+                <td><strong>{{ log.doctor_name }}</strong></td>
+                <td>
+                    {% if log.slots_found > 0 %}
+                    <span class="badge badge-green">{{ log.slots_found }} {{ 'Termin' if log.slots_found == 1 else 'Termine' }}</span>
+                    {% else %}
+                    <span class="text-muted">0</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if log.status == 'success' %}
+                    <span class="badge badge-green"><span class="badge-dot"></span>OK</span>
+                    {% elif is_warn %}
+                    <span class="badge badge-amber"><span class="badge-dot"></span>Warnung</span>
+                    {% else %}
+                    <span class="badge badge-red"><span class="badge-dot"></span>Fehler</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
     {% else %}
-    <p style="color:#64748b; font-size:0.9rem;">Noch keine Logs vorhanden. Starte einen Test!</p>
+    <div class="empty-state">
+        <div class="empty-state-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="8" y1="13" x2="16" y2="13"/>
+                <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+        </div>
+        <h3>Noch keine Ausführungen</h3>
+        <p>Starte einen Schnelltest, um deine konfigurierten Ärzte zu prüfen.</p>
+    </div>
     {% endif %}
 </div>
 
 <script>
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function isWarningMessage(msg) {
+    const text = String(msg ?? '');
+    return /429|503|rate-?limit|nicht erreichbar/i.test(text);
+}
+
 async function runTest() {
     const btn = document.getElementById('test-btn');
     const result = document.getElementById('test-result');
     const tbody = document.getElementById('test-tbody');
     const tgStatus = document.getElementById('tg-status');
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+    const originalBtnHtml = btn.innerHTML;
+
     btn.disabled = true;
-    btn.textContent = '⏳ Prüfe...';
+    btn.textContent = 'Prüfe...';
     tgStatus.innerHTML = '';
 
     try {
@@ -93,30 +199,43 @@ async function runTest() {
         });
         const data = await res.json();
         tbody.innerHTML = '';
+
         data.results.forEach(r => {
-            const row = `<tr>
-                <td>${r.name}</td>
-                <td>${r.success ? r.slots : '–'}</td>
-                <td>${r.success && r.slots_exist ? '<span class="badge badge-green">🔥 Ja!</span>' : '<span class="badge badge-gray">Nein</span>'}</td>
-                <td>${r.success ? '<span class="badge badge-green">✅ OK</span>' : '<span class="badge badge-red">❌ ' + r.error + '</span>'}</td>
+            let statusBadge;
+            if (r.success) {
+                statusBadge = '<span class="badge badge-green"><span class="badge-dot"></span>OK</span>';
+            } else if (isWarningMessage(r.error)) {
+                statusBadge = `<span class="badge badge-amber"><span class="badge-dot"></span>${escapeHtml(r.error)}</span>`;
+            } else {
+                statusBadge = `<span class="badge badge-red"><span class="badge-dot"></span>${escapeHtml(r.error)}</span>`;
+            }
+
+            const slotBadge = (r.success && r.slots_exist)
+                ? '<span class="badge badge-green"><span class="badge-dot"></span>Termin gefunden</span>'
+                : '<span class="badge badge-gray">Keine</span>';
+
+            tbody.innerHTML += `<tr>
+                <td><strong>${escapeHtml(r.name)}</strong></td>
+                <td class="td-mono">${r.success ? escapeHtml(r.slots) : '–'}</td>
+                <td>${slotBadge}</td>
+                <td>${statusBadge}</td>
             </tr>`;
-            tbody.innerHTML += row;
         });
 
-        // Telegram status
         if (data.telegram_sent) {
-            tgStatus.innerHTML = '<span class="badge badge-green">📨 Telegram-Nachricht gesendet!</span>';
+            tgStatus.innerHTML = '<span class="badge badge-green"><span class="badge-dot"></span>Telegram-Nachricht gesendet</span>';
         } else {
             const reason = data.telegram_error || 'Keine Slots gefunden';
-            tgStatus.innerHTML = `<span class="badge badge-gray">📭 Kein Telegram: ${reason}</span>`;
+            const cls = data.telegram_error ? 'badge-amber' : 'badge-gray';
+            tgStatus.innerHTML = `<span class="badge ${cls}"><span class="badge-dot"></span>Kein Telegram: ${escapeHtml(reason)}</span>`;
         }
 
         result.style.display = 'block';
-    } catch(e) {
+    } catch (e) {
         alert('Fehler: ' + e);
     } finally {
         btn.disabled = false;
-        btn.textContent = '▶ Test starten';
+        btn.innerHTML = originalBtnHtml;
     }
 }
 </script>

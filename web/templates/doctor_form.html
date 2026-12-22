@@ -2,11 +2,14 @@
 {% block content %}
 
 <div class="page-header">
-    <h2>{{ '✏️ Arzt bearbeiten' if action == 'edit' else '➕ Arzt hinzufügen' }}</h2>
-    <p>{{ doctor.name if doctor else 'Neuen Doctolib-Arzt konfigurieren' }}</p>
+    <div>
+        <h2>{{ 'Arzt bearbeiten' if action == 'edit' else 'Arzt hinzufügen' }}</h2>
+        <p>{{ doctor.name if doctor else 'Neuen Doctolib-Arzt für die Terminüberwachung konfigurieren' }}</p>
+    </div>
+    <a href="{{ url_for('doctors.doctors') }}" class="btn btn-ghost btn-sm">← Zurück zur Übersicht</a>
 </div>
 
-<div class="card" style="max-width: 700px;">
+<div class="card" style="max-width: 720px;">
     <form method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
@@ -14,23 +17,23 @@
             <label for="name">Name *</label>
             <input type="text" id="name" name="name"
                    value="{{ doctor.name if doctor else '' }}"
-                   placeholder="z.B. Sportsmed.berlin – Orthopädie" required>
+                   placeholder="z. B. Sportsmed.berlin – Orthopädie" required>
         </div>
 
         <div class="form-group">
             <label for="availabilities_url">Availabilities URL *</label>
-            <textarea id="availabilities_url" name="availabilities_url" required
+            <textarea id="availabilities_url" name="availabilities_url" class="input-mono" required
                       placeholder="https://www.doctolib.de/availabilities.json?...">{{ doctor.availabilities_url if doctor else '' }}</textarea>
             <div class="form-hint">
-                Aus Browser DevTools → Network Tab → Nach <code>availabilities.json</code> filtern → URL kopieren
+                In den Browser DevTools → Network Tab nach <code>availabilities.json</code> filtern und die Anfrage-URL kopieren.
             </div>
         </div>
 
         <div class="form-group">
             <label for="booking_url">Booking URL</label>
-            <textarea id="booking_url" name="booking_url"
+            <textarea id="booking_url" name="booking_url" class="input-mono"
                       placeholder="https://www.doctolib.de/...">{{ doctor.booking_url if doctor else '' }}</textarea>
-            <div class="form-hint">Direkt-Link zum Buchungsformular auf Doctolib</div>
+            <div class="form-hint">Direkt-Link zum Buchungsformular auf Doctolib (für Telegram-Benachrichtigungen).</div>
         </div>
 
         <div class="form-group">
@@ -41,37 +44,37 @@
                 {% if selected_days not in preset_days %}
                 <option value="{{ selected_days }}" selected>{{ '1 Tag' if selected_days == 1 else selected_days ~ ' Tage' }}</option>
                 {% endif %}
-                <option value="0"  {{ 'selected' if selected_days == 0  else '' }}>Heute</option>
-                <option value="2"  {{ 'selected' if selected_days == 2  else '' }}>2 Tage</option>
-                <option value="3"  {{ 'selected' if selected_days == 3  else '' }}>3 Tage</option>
-                <option value="4"  {{ 'selected' if selected_days == 4  else '' }}>4 Tage</option>
-                <option value="5"  {{ 'selected' if selected_days == 5  else '' }}>5 Tage</option>
-                <option value="6"  {{ 'selected' if selected_days == 6  else '' }}>6 Tage</option>
-                <option value="7"  {{ 'selected' if selected_days == 7  else '' }}>7 Tage</option>
-                <option value="8"  {{ 'selected' if selected_days == 8  else '' }}>8 Tage</option>
-                <option value="9"  {{ 'selected' if selected_days == 9  else '' }}>9 Tage</option>
-                <option value="10" {{ 'selected' if selected_days == 10 else '' }}>10 Tage</option>
-                <option value="11" {{ 'selected' if selected_days == 11 else '' }}>11 Tage</option>
-                <option value="12" {{ 'selected' if selected_days == 12 else '' }}>12 Tage</option>
-                <option value="13" {{ 'selected' if selected_days == 13 else '' }}>13 Tage</option>
-                <option value="14" {{ 'selected' if selected_days == 14 else '' }}>14 Tage</option>
-                <option value="15" {{ 'selected' if selected_days == 15 else '' }}>15 Tage</option>
-                <option value="30" {{ 'selected' if selected_days == 30 else '' }}>30 Tage</option>
-                <option value="60" {{ 'selected' if selected_days == 60 else '' }}>60 Tage</option>
-                <option value="90" {{ 'selected' if selected_days == 90 else '' }}>90 Tage</option>
+                <option value="0"   {{ 'selected' if selected_days == 0   else '' }}>Heute</option>
+                <option value="2"   {{ 'selected' if selected_days == 2   else '' }}>2 Tage</option>
+                <option value="3"   {{ 'selected' if selected_days == 3   else '' }}>3 Tage</option>
+                <option value="4"   {{ 'selected' if selected_days == 4   else '' }}>4 Tage</option>
+                <option value="5"   {{ 'selected' if selected_days == 5   else '' }}>5 Tage</option>
+                <option value="6"   {{ 'selected' if selected_days == 6   else '' }}>6 Tage</option>
+                <option value="7"   {{ 'selected' if selected_days == 7   else '' }}>7 Tage</option>
+                <option value="8"   {{ 'selected' if selected_days == 8   else '' }}>8 Tage</option>
+                <option value="9"   {{ 'selected' if selected_days == 9   else '' }}>9 Tage</option>
+                <option value="10"  {{ 'selected' if selected_days == 10  else '' }}>10 Tage</option>
+                <option value="11"  {{ 'selected' if selected_days == 11  else '' }}>11 Tage</option>
+                <option value="12"  {{ 'selected' if selected_days == 12  else '' }}>12 Tage</option>
+                <option value="13"  {{ 'selected' if selected_days == 13  else '' }}>13 Tage</option>
+                <option value="14"  {{ 'selected' if selected_days == 14  else '' }}>14 Tage</option>
+                <option value="15"  {{ 'selected' if selected_days == 15  else '' }}>15 Tage</option>
+                <option value="30"  {{ 'selected' if selected_days == 30  else '' }}>30 Tage</option>
+                <option value="60"  {{ 'selected' if selected_days == 60  else '' }}>60 Tage</option>
+                <option value="90"  {{ 'selected' if selected_days == 90  else '' }}>90 Tage</option>
                 <option value="180" {{ 'selected' if selected_days == 180 else '' }}>180 Tage</option>
                 <option value="365" {{ 'selected' if selected_days == 365 else '' }}>365 Tage</option>
             </select>
-            <div class="form-hint">Wie weit in die Zukunft nach freien Terminen gesucht werden soll</div>
+            <div class="form-hint">Wie weit in die Zukunft nach freien Terminen gesucht werden soll.</div>
         </div>
 
         {% if action == 'edit' %}
         <div class="form-group">
-            <label>Status</label>
-            <div class="toggle-wrap">
+            <label>Überwachungsstatus</label>
+            <div class="switch-row">
                 <input type="checkbox" id="active" name="active"
                        {{ 'checked' if doctor.active else '' }}>
-                <label for="active" style="text-transform:none; letter-spacing:0; font-size:0.9rem; color:#f1f5f9;">
+                <label for="active">
                     Arzt aktiv (wird beim nächsten Check-Zyklus geprüft)
                 </label>
             </div>
@@ -80,7 +83,7 @@
 
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">
-                {{ '💾 Speichern' if action == 'edit' else '➕ Hinzufügen' }}
+                {{ 'Änderungen speichern' if action == 'edit' else 'Arzt hinzufügen' }}
             </button>
             <a href="{{ url_for('doctors.doctors') }}" class="btn btn-ghost">Abbrechen</a>
         </div>

@@ -2,30 +2,35 @@
 {% block content %}
 
 <div class="page-header">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-        <div>
-            <h2>📜 Logs</h2>
-            <p>
-                {{ total }} {{ 'Eintrag' if total == 1 else 'Einträge' }}
-                {% if selected_doctor or selected_status %} (gefiltert){% endif %}
-                {% if total_pages > 1 %} · Seite {{ page }} von {{ total_pages }}{% endif %}
-            </p>
-        </div>
-        {% if total > 0 or doctor_names %}
-        <form method="POST" action="{{ url_for('logs.clear_logs') }}"
-              onsubmit="return confirm('Alle Logs wirklich löschen?')">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-danger btn-sm">🗑️ Logs leeren</button>
-        </form>
-        {% endif %}
+    <div>
+        <h2>Logs</h2>
+        <p>
+            {{ total }} {{ 'Eintrag' if total == 1 else 'Einträge' }}
+            {% if selected_doctor or selected_status %} (gefiltert){% endif %}
+            {% if total_pages > 1 %} · Seite {{ page }} von {{ total_pages }}{% endif %}
+        </p>
     </div>
+    {% if total > 0 or doctor_names %}
+    <form method="POST" action="{{ url_for('logs.clear_logs') }}"
+          onsubmit="return confirm('Alle Logs wirklich löschen?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-danger btn-sm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6M14 11v6"/>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+            </svg>
+            <span>Logs leeren</span>
+        </button>
+    </form>
+    {% endif %}
 </div>
 
 {% if doctor_names or selected_doctor or selected_status %}
-<div class="card" style="margin-bottom: 1rem; padding: 1rem 1.25rem;">
-    <form method="GET" action="{{ url_for('logs.logs') }}"
-          style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end;">
-        <div class="form-group" style="margin-bottom:0; min-width:200px; flex:1;">
+<div class="card filter-card">
+    <form method="GET" action="{{ url_for('logs.logs') }}" class="filter-form">
+        <div class="form-group" style="min-width:220px; flex:1;">
             <label for="doctor">Arzt</label>
             <select id="doctor" name="doctor">
                 <option value="">Alle Ärzte</option>
@@ -34,16 +39,16 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="form-group" style="margin-bottom:0; min-width:160px;">
+        <div class="form-group" style="min-width:170px;">
             <label for="status">Status</label>
             <select id="status" name="status">
                 <option value="">Alle Status</option>
-                <option value="success" {{ 'selected' if selected_status == 'success' else '' }}>✅ OK</option>
-                <option value="error" {{ 'selected' if selected_status == 'error' else '' }}>❌ Fehler</option>
+                <option value="success" {{ 'selected' if selected_status == 'success' else '' }}>OK</option>
+                <option value="error" {{ 'selected' if selected_status == 'error' else '' }}>Fehler / Warnung</option>
             </select>
         </div>
-        <div style="display:flex; gap:0.5rem;">
-            <button type="submit" class="btn btn-primary btn-sm">🔍 Filtern</button>
+        <div class="action-group">
+            <button type="submit" class="btn btn-primary btn-sm">Filtern</button>
             {% if selected_doctor or selected_status %}
             <a href="{{ url_for('logs.logs') }}" class="btn btn-ghost btn-sm">Zurücksetzen</a>
             {% endif %}
@@ -52,56 +57,60 @@
 </div>
 {% endif %}
 
-<div class="card">
+<div class="card card-flush">
     {% if logs %}
-    <table>
-        <thead>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Zeitstempel</th>
+                    <th>Arzt</th>
+                    <th>Slots</th>
+                    <th>Status</th>
+                    <th>Meldung</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for log in logs %}
+            {% set msg_text = log.message | default('') %}
+            {% set is_warn = ('429' in msg_text) or ('503' in msg_text) or ('Rate-Limit' in msg_text) %}
             <tr>
-                <th>Zeitstempel</th>
-                <th>Arzt</th>
-                <th>Slots</th>
-                <th>Status</th>
-                <th>Meldung</th>
+                <td class="td-mono nowrap">{{ log.timestamp[:19] }}</td>
+                <td><strong>{{ log.doctor_name }}</strong></td>
+                <td>
+                    {% if log.slots_found > 0 %}
+                    <span class="badge badge-green">{{ log.slots_found }}</span>
+                    {% else %}
+                    <span class="text-muted">0</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if log.status == 'success' %}
+                    <span class="badge badge-green"><span class="badge-dot"></span>OK</span>
+                    {% elif is_warn %}
+                    <span class="badge badge-amber"><span class="badge-dot"></span>Warnung</span>
+                    {% else %}
+                    <span class="badge badge-red"><span class="badge-dot"></span>Fehler</span>
+                    {% endif %}
+                </td>
+                <td class="td-message" title="{{ log.message }}">
+                    {{ log.message }}
+                </td>
             </tr>
-        </thead>
-        <tbody>
-        {% for log in logs %}
-        <tr>
-            <td class="log-entry" style="white-space:nowrap;">{{ log.timestamp[:19] }}</td>
-            <td>{{ log.doctor_name }}</td>
-            <td>
-                {% if log.slots_found > 0 %}
-                <span class="badge badge-blue">{{ log.slots_found }}</span>
-                {% else %}
-                <span style="color:#64748b;">0</span>
-                {% endif %}
-            </td>
-            <td>
-                {% if log.status == 'success' %}
-                <span class="badge badge-green">✅ OK</span>
-                {% else %}
-                <span class="badge badge-red">❌ Fehler</span>
-                {% endif %}
-            </td>
-            <td style="color:#64748b; font-size:0.82rem; max-width:300px;
-                       overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                {{ log.message }}
-            </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-    </table>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
 
     {% if total_pages > 1 %}
-    <div style="display:flex; justify-content:space-between; align-items:center;
-                margin-top:1.25rem; padding-top:1rem; border-top:1px solid #334155;">
+    <div class="pagination">
         <div>
             {% if page > 1 %}
             <a href="{{ url_for('logs.logs', page=page - 1, doctor=selected_doctor or None, status=selected_status or None) }}"
                class="btn btn-ghost btn-sm">← Zurück</a>
             {% endif %}
         </div>
-        <span style="color:#64748b; font-size:0.85rem;">Seite {{ page }} von {{ total_pages }}</span>
+        <span class="pagination-info">Seite {{ page }} von {{ total_pages }}</span>
         <div>
             {% if page < total_pages %}
             <a href="{{ url_for('logs.logs', page=page + 1, doctor=selected_doctor or None, status=selected_status or None) }}"
@@ -111,12 +120,22 @@
     </div>
     {% endif %}
     {% else %}
-    <div style="text-align:center; padding:3rem;">
-        <div style="font-size:3rem; margin-bottom:1rem;">📭</div>
+    <div class="empty-state">
+        <div class="empty-state-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="8" y1="13" x2="16" y2="13"/>
+                <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+        </div>
         {% if selected_doctor or selected_status %}
-        <p style="color:#64748b;">Keine Logs für diesen Filter gefunden.</p>
+        <h3>Keine Treffer</h3>
+        <p>Für die aktuelle Filterauswahl wurden keine Logs gefunden.</p>
+        <a href="{{ url_for('logs.logs') }}" class="btn btn-ghost btn-sm">Filter zurücksetzen</a>
         {% else %}
-        <p style="color:#64748b;">Keine Logs vorhanden. Starte einen Test auf dem Dashboard!</p>
+        <h3>Keine Logs vorhanden</h3>
+        <p>Starte einen Test auf dem Dashboard, um erste Einträge zu erzeugen.</p>
         {% endif %}
     </div>
     {% endif %}

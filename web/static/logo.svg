@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0060B6"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect width="40" height="40" rx="10"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#clip)">
+    <!-- Sky background -->
+    <rect width="40" height="40" rx="10" fill="url(#bg)"/>
+    <!-- Secondary alpine peaks -->
+    <path d="M-1 36 L10.2 19.6 C10.8 18.7 12.1 18.7 12.7 19.6 L22 36 Z" fill="#FFFFFF" fill-opacity="0.34"/>
+    <path d="M21 36 L29.4 22.8 C30 21.9 31.3 21.9 31.9 22.8 L41 36 Z" fill="#FFFFFF" fill-opacity="0.26"/>
+    <!-- Main alpine peak -->
+    <path d="M4.5 36.5 L18.7 10.8 C19.3 9.7 20.7 9.7 21.3 10.8 L35.5 36.5 Z" fill="#FFFFFF"/>
+    <!-- Medical cross (inspired by the Bergdoktor banner) -->
+    <rect x="18.35" y="20.6" width="3.3" height="10.4" rx="0.9" fill="#DC2626"/>
+    <rect x="14.8" y="24.15" width="10.4" height="3.3" rx="0.9" fill="#DC2626"/>
+  </g>
+</svg>

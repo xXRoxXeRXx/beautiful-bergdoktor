@@ -6,6 +6,8 @@ services:
       - .env
     environment:
       - DB_PATH=/data/bergdoktorbot.db
+      # Keep internal container port fixed at 8080 so WEB_PORT in .env only controls the host port
+      - WEB_PORT=8080
     volumes:
       - bot_data:/data
     ports:

@@ -4,7 +4,8 @@ Doctor management routes (/doctors/*) and doctor form validation.
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 
 import database as db
-from checker import _validate_doctolib_url, check_and_log_doctor
+from checker import check_and_log_doctor, validate_doctolib_url
+from models import Doctor
 from web.helpers import (
     build_and_send_telegram,
     get_default_upcoming_days,
@@ -31,14 +32,14 @@ def _validate_doctor_form(name, availabilities_url, booking_url):
     if len(availabilities_url) > _MAX_URL_LEN:
         return f'Availabilities-URL zu lang (max. {_MAX_URL_LEN} Zeichen)'
     try:
-        _validate_doctolib_url(availabilities_url, 'Availabilities-URL')
+        validate_doctolib_url(availabilities_url, 'Availabilities-URL')
     except ValueError as exc:
         return str(exc)
     if booking_url:
         if len(booking_url) > _MAX_URL_LEN:
             return f'Booking-URL zu lang (max. {_MAX_URL_LEN} Zeichen)'
         try:
-            _validate_doctolib_url(booking_url, 'Booking-URL')
+            validate_doctolib_url(booking_url, 'Booking-URL')
         except ValueError as exc:
             return str(exc)
     return None
@@ -67,7 +68,12 @@ def add_doctor():
         if err:
             flash(err, 'error')
         else:
-            db.add_doctor(name, availabilities_url, booking_url, upcoming_days=upcoming_days)
+            db.add_doctor(Doctor(
+                name=name,
+                availabilities_url=availabilities_url,
+                booking_url=booking_url,
+                upcoming_days=upcoming_days,
+            ))
             flash(f'Arzt "{name}" wurde hinzugefügt', 'success')
             return redirect(url_for('doctors.doctors'))
 
@@ -95,7 +101,14 @@ def edit_doctor(doctor_id):
         if err:
             flash(err, 'error')
         else:
-            db.update_doctor(doctor_id, name, availabilities_url, booking_url, active, upcoming_days)
+            db.update_doctor(Doctor(
+                id=doctor_id,
+                name=name,
+                availabilities_url=availabilities_url,
+                booking_url=booking_url,
+                active=active,
+                upcoming_days=upcoming_days,
+            ))
             flash(f'Arzt "{name}" wurde aktualisiert', 'success')
             return redirect(url_for('doctors.doctors'))
 
@@ -109,7 +122,7 @@ def delete_doctor(doctor_id):
     doctor = db.get_doctor(doctor_id)
     if doctor:
         db.delete_doctor(doctor_id)
-        flash(f'Arzt "{doctor["name"]}" wurde gelöscht', 'success')
+        flash(f'Arzt "{doctor.name}" wurde gelöscht', 'success')
     return redirect(url_for('doctors.doctors'))
 
 
@@ -120,16 +133,9 @@ def toggle_doctor(doctor_id):
     doctor = db.get_doctor(doctor_id)
     if not doctor:
         return jsonify({'error': 'Arzt nicht gefunden'}), 404
-    new_active = not bool(doctor['active'])
-    db.update_doctor(
-        doctor_id,
-        doctor['name'],
-        doctor['availabilities_url'],
-        doctor['booking_url'],
-        new_active,
-        doctor.get('upcoming_days', 15),
-    )
-    return jsonify({'active': new_active})
+    doctor.active = not doctor.active
+    db.update_doctor(doctor)
+    return jsonify({'active': doctor.active})
 
 
 @doctors_bp.route('/doctors/<int:doctor_id>/test', methods=['POST'])
@@ -142,17 +148,14 @@ def test_doctor(doctor_id):
 
     default_days = get_default_upcoming_days()
     result = check_and_log_doctor(doctor, default_days, db.add_log)
-    tg_sent, tg_error = build_and_send_telegram(
-        [result], result.get('upcoming_days', default_days)
-    )
+    tg_sent, tg_error = build_and_send_telegram([result], result.upcoming_days)
 
-    # H-2: strip raw availabilities blob and internal doctor dict from API response
+    # H-2: strip internal slot details and doctor config from API response
     return jsonify({
-        'success':        result['success'],
-        'slots_total':    result.get('slots_total', 0),
-        'slots_exist':    result.get('slots_exist', False),
-        'earlier_slots':  result.get('earlier_slots', False),
-        'error':          result.get('error', ''),
+        'success':        result.success,
+        'slots_total':    result.slots_total,
+        'slots_exist':    result.slots_exist,
+        'error':          result.error,
         'telegram_sent':  tg_sent,
         'telegram_error': tg_error,
     })

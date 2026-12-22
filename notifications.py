@@ -6,6 +6,7 @@ import json
 import urllib.request
 
 from checker import sanitize_booking_url
+from models import CheckResult
 
 # How far away the earliest slot may be for each urgency label in notifications
 SHORT_TERM_DAYS = 14
@@ -52,7 +53,7 @@ def describe_earliest_slot(earliest_slot: date) -> tuple:
     return label, f'{earliest_slot.strftime("%d.%m.%Y")} ({relative})'
 
 
-def format_availability_message(results: list, default_upcoming_days: int = 15,
+def format_availability_message(results: list[CheckResult], default_upcoming_days: int = 15,
                                 now: datetime = None) -> str:
     """Build the HTML Telegram notification body for available doctor results."""
     timestamp = now or datetime.now()
@@ -65,15 +66,15 @@ def format_availability_message(results: list, default_upcoming_days: int = 15,
     )
 
     for result in results:
-        doctor = result['doctor']
-        slots = result['slots_total']
-        days = result.get('upcoming_days', default_upcoming_days)
-        urgency, earliest_text = describe_earliest_slot(result['earliest_slot'])
+        doctor = result.doctor
+        slots = result.slots_total
+        days = result.upcoming_days if result.upcoming_days is not None else default_upcoming_days
+        urgency, earliest_text = describe_earliest_slot(result.earliest_slot)
         slot_word = f'{slots} freier Termin' if slots == 1 else f'{slots} freie Termine'
         # M-4: sanitize booking_url before embedding in Telegram HTML
-        safe_url = sanitize_booking_url(doctor.get('booking_url', ''))
+        safe_url = sanitize_booking_url(doctor.booking_url)
         message += (
-            f'{urgency} · <b>{doctor["name"]}</b>\n'
+            f'{urgency} · <b>{doctor.name}</b>\n'
             f'📅 {slot_word} in den nächsten {days} Tagen\n'
             f'🗓 Nächster Termin: {earliest_text}\n'
             f'👉 <a href="{safe_url}">Jetzt buchen</a>\n\n'

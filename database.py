@@ -2,6 +2,9 @@ import sqlite3
 import os
 import pathlib
 from datetime import datetime
+from typing import Optional
+
+from models import Doctor
 
 _raw_db_path = os.getenv('DB_PATH', '/data/bergdoktorbot.db')
 _db_resolved  = pathlib.Path(_raw_db_path).resolve()
@@ -101,51 +104,52 @@ def init_db():
 
 # ── Doctors ──────────────────────────────────────────────────────────────────
 
-def get_all_doctors():
+def get_all_doctors() -> list[Doctor]:
     conn = get_connection()
-    doctors = conn.execute('SELECT * FROM doctors ORDER BY id').fetchall()
+    rows = conn.execute('SELECT * FROM doctors ORDER BY id').fetchall()
     conn.close()
-    return [dict(d) for d in doctors]
+    return [Doctor.from_row(r) for r in rows]
 
 
-def get_active_doctors():
+def get_active_doctors() -> list[Doctor]:
     conn = get_connection()
-    doctors = conn.execute(
+    rows = conn.execute(
         'SELECT * FROM doctors WHERE active = 1 ORDER BY id'
     ).fetchall()
     conn.close()
-    return [dict(d) for d in doctors]
+    return [Doctor.from_row(r) for r in rows]
 
 
-def get_doctor(doctor_id):
+def get_doctor(doctor_id: int) -> Optional[Doctor]:
     conn = get_connection()
-    doctor = conn.execute(
+    row = conn.execute(
         'SELECT * FROM doctors WHERE id = ?', (doctor_id,)
     ).fetchone()
     conn.close()
-    return dict(doctor) if doctor else None
+    return Doctor.from_row(row) if row else None
 
 
-def add_doctor(name, availabilities_url, booking_url, upcoming_days=15):
+def add_doctor(doctor: Doctor) -> None:
     conn = get_connection()
     conn.execute(
         '''INSERT INTO doctors (name, availabilities_url, booking_url, upcoming_days)
            VALUES (?, ?, ?, ?)''',
-        (name, availabilities_url, booking_url, upcoming_days)
+        (doctor.name, doctor.availabilities_url, doctor.booking_url, doctor.upcoming_days)
     )
     conn.commit()
     conn.close()
 
 
-def update_doctor(doctor_id, name, availabilities_url, booking_url, active, upcoming_days=15):
+def update_doctor(doctor: Doctor) -> None:
     conn = get_connection()
     conn.execute(
         '''UPDATE doctors
            SET name = ?, availabilities_url = ?, booking_url = ?,
                active = ?, upcoming_days = ?, updated_at = ?
            WHERE id = ?''',
-        (name, availabilities_url, booking_url,
-         1 if active else 0, upcoming_days, datetime.now().isoformat(), doctor_id)
+        (doctor.name, doctor.availabilities_url, doctor.booking_url,
+         1 if doctor.active else 0, doctor.upcoming_days,
+         datetime.now().isoformat(), doctor.id)
     )
     conn.commit()
     conn.close()

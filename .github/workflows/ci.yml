@@ -24,6 +24,7 @@ jobs:
 
     - name: Python syntax check
       run: |
+        python -m py_compile models.py
         python -m py_compile notifyDoctolibDoctorsAppointment.py
         python -m py_compile checker.py
         python -m py_compile notifications.py
@@ -56,5 +57,5 @@ jobs:
           -e TELEGRAM_CHAT_ID=-123456789 \
           --entrypoint python \
           bergdoktorbot-test \
-          -m py_compile database.py checker.py notifications.py notifyDoctolibDoctorsAppointment.py
+          -m py_compile models.py database.py checker.py notifications.py notifyDoctolibDoctorsAppointment.py
         echo "✅ Container starts and modules load successfully"

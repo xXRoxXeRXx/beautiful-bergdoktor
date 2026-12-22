@@ -5,6 +5,7 @@ import os
 
 import database as db
 from checker import MAX_UPCOMING_DAYS
+from models import CheckResult
 from notifications import format_availability_message, send_telegram_message
 
 
@@ -28,7 +29,7 @@ def parse_upcoming_days(form, default: int = 15) -> int:
     return max(0, min(MAX_UPCOMING_DAYS, upcoming_days))
 
 
-def build_and_send_telegram(results, upcoming_days=15):
+def build_and_send_telegram(results: list[CheckResult], upcoming_days: int = 15):
     """Build a Telegram message from check results and send it. Returns (sent, error)."""
     settings = db.get_settings()
     token = settings.get('telegram_bot_token') or os.getenv('TELEGRAM_BOT_TOKEN', '')
@@ -37,7 +38,7 @@ def build_and_send_telegram(results, upcoming_days=15):
     if not (token and chat_id):
         return False, 'Telegram-Token oder Chat-ID nicht konfiguriert'
 
-    available = [r for r in results if r.get('success') and r.get('slots_exist')]
+    available = [r for r in results if r.success and r.slots_exist]
     if not available:
         return False, 'Keine Slots gefunden – keine Nachricht gesendet'
 

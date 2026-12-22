@@ -108,9 +108,8 @@ async function testDoctor(id, btn) {
         const data = await res.json();
         if (data.success) {
             const slots = data.slots_total;
-            const earlier = data.earlier_slots;
             resultDiv.innerHTML = slots > 0
-                ? `<span class="badge badge-green">${slots} Slot(s)${earlier ? ' 🔥 Früh!' : ''}</span>`
+                ? `<span class="badge badge-green">${slots} Slot(s)</span>`
                 : `<span class="badge badge-gray">0 Slots</span>`;
         } else {
             resultDiv.innerHTML = `<span class="badge badge-red">❌ ${data.error}</span>`;

@@ -36,11 +36,11 @@ def run_test():
 
     return jsonify({
         'results': [{
-            'name':          r['doctor']['name'],
-            'slots':         r.get('slots_total', 0),
-            'success':       r['success'],
-            'earlier_slots': r.get('earlier_slots', False),
-            'error':         r.get('error', ''),
+            'name':        r.doctor.name,
+            'slots':       r.slots_total,
+            'success':     r.success,
+            'slots_exist': r.slots_exist,
+            'error':       r.error,
         } for r in results],
         'telegram_sent':  tg_sent,
         'telegram_error': tg_error,

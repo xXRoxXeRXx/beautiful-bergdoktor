@@ -11,7 +11,8 @@ import sys
 # Allow running from /app directory in Docker
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from checker import check_and_log_doctor, extract_slot_entries
+from checker import check_and_log_doctor
+from models import Doctor
 from notifications import format_availability_message, send_telegram_message
 import database as db
 
@@ -21,7 +22,7 @@ def log(message):
     print(f"[{datetime.now()}] {message}")
 
 
-def get_doctors_from_env():
+def get_doctors_from_env() -> list[Doctor]:
     """Fallback: read doctor configs from environment variables."""
     doctors = []
     doctor_numbers = set()
@@ -33,20 +34,20 @@ def get_doctors_from_env():
         prefix = f'DOCTOR_{num}_'
         url = os.getenv(f'{prefix}AVAILABILITIES_URL', '')
         if url:
-            doctors.append({
-                'name': os.getenv(f'{prefix}NAME', f'Doctor {num}'),
-                'availabilities_url': url,
-                'booking_url': os.getenv(f'{prefix}BOOKING_URL', 'https://www.doctolib.de/'),
-            })
+            doctors.append(Doctor(
+                name=os.getenv(f'{prefix}NAME', f'Doctor {num}'),
+                availabilities_url=url,
+                booking_url=os.getenv(f'{prefix}BOOKING_URL', 'https://www.doctolib.de/'),
+            ))
     # Legacy single-doctor fallback
     if not doctors:
         legacy_url = os.getenv('AVAILABILITIES_URL', '')
         if legacy_url:
-            doctors.append({
-                'name': os.getenv('APPOINTMENT_NAME') or 'Legacy Doctor',
-                'availabilities_url': legacy_url,
-                'booking_url': os.getenv('BOOKING_URL', 'https://www.doctolib.de/'),
-            })
+            doctors.append(Doctor(
+                name=os.getenv('APPOINTMENT_NAME') or 'Legacy Doctor',
+                availabilities_url=legacy_url,
+                booking_url=os.getenv('BOOKING_URL', 'https://www.doctolib.de/'),
+            ))
     return doctors
 
 
@@ -84,19 +85,19 @@ def main():
     log(f"Checking {len(doctors)} doctor(s)...")
     results = []
     for doctor in doctors:
-        log(f"Checking {doctor['name']}...")
+        log(f"Checking {doctor.name}...")
         result = check_and_log_doctor(doctor, default_days, db.add_log)
         results.append(result)
 
-        if result['success']:
-            log(f"{doctor['name']}: Found {result.get('slots_total', 0)} slots")
+        if result.success:
+            log(f"{doctor.name}: Found {result.slots_total} slots")
         else:
-            log(f"{doctor['name']}: Error – {result['error']}")
+            log(f"{doctor.name}: Error – {result.error}")
 
     # ── Notify only when slots are available ──────────────────────────────────
-    available_doctors = [r for r in results if r['success'] and r['slots_exist']]
+    available_doctors = [r for r in results if r.success and r.slots_exist]
     if not available_doctors:
-        total_slots = sum(r.get('slots_total', 0) for r in results if r['success'])
+        total_slots = sum(r.slots_total for r in results if r.success)
         log(f"No slots found (total checked: {total_slots}) – no notification sent")
         return
 
@@ -107,21 +108,13 @@ def main():
 
     doctors_to_notify = []
     for result in available_doctors:
-        doctor = result['doctor']
-        doctor_key = str(doctor.get('id') or doctor.get('name', '?'))
-        entries = extract_slot_entries(
-            result.get('availabilities'), result.get('upcoming_days', default_days)
-        )
-        current_keys = {key for key, _ in entries}
+        current_keys = {key for key, _ in result.slot_entries}
         if notify_only_new:
-            known = db.get_notified_slot_keys(doctor_key)
+            known = db.get_notified_slot_keys(result.doctor.dedup_key)
             new_keys = current_keys - known
         else:
             new_keys = current_keys
         if new_keys:
-            result['_doctor_key'] = doctor_key
-            result['_slot_entries'] = entries
-            result['_new_count'] = len(new_keys)
             doctors_to_notify.append(result)
 
     if not doctors_to_notify:
@@ -145,7 +138,7 @@ def main():
     # ── Remember slots only after a successful send (so failures retry) ───────
     if sent:
         for result in doctors_to_notify:
-            db.add_notified_slots(result['_doctor_key'], result['_slot_entries'])
+            db.add_notified_slots(result.doctor.dedup_key, result.slot_entries)
     else:
         log("Versand fehlgeschlagen – Slots NICHT gemerkt, naechster Lauf versucht es erneut")
 

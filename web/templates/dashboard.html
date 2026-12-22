@@ -97,7 +97,7 @@ async function runTest() {
             const row = `<tr>
                 <td>${r.name}</td>
                 <td>${r.success ? r.slots : '–'}</td>
-                <td>${r.success && r.earlier_slots ? '<span class="badge badge-green">🔥 Ja!</span>' : '<span class="badge badge-gray">Nein</span>'}</td>
+                <td>${r.success && r.slots_exist ? '<span class="badge badge-green">🔥 Ja!</span>' : '<span class="badge badge-gray">Nein</span>'}</td>
                 <td>${r.success ? '<span class="badge badge-green">✅ OK</span>' : '<span class="badge badge-red">❌ ' + r.error + '</span>'}</td>
             </tr>`;
             tbody.innerHTML += row;

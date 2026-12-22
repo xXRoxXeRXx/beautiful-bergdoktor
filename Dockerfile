@@ -9,6 +9,7 @@ COPY web/requirements.txt ./web/requirements.txt
 RUN pip install --no-cache-dir -r web/requirements.txt
 
 # Copy all application files
+COPY models.py .
 COPY checker.py .
 COPY notifications.py .
 COPY database.py .

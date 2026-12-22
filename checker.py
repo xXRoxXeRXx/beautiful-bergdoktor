@@ -9,6 +9,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from models import CheckResult, Doctor
+
 logger = logging.getLogger(__name__)
 
 USER_AGENT = (
@@ -29,7 +31,7 @@ _ALLOWED_HOSTNAMES = {'.doctolib.de', '.doctolib.fr', '.doctolib.it'}
 _MAX_URL_LENGTH    = 2048
 
 
-def _validate_doctolib_url(url: str, field: str = 'URL') -> None:
+def validate_doctolib_url(url: str, field: str = 'URL') -> None:
     """Raise ValueError if *url* is not a safe, Doctolib-owned HTTPS URL."""
     if len(url) > _MAX_URL_LENGTH:
         raise ValueError(f"{field} exceeds maximum length of {_MAX_URL_LENGTH} characters")
@@ -45,7 +47,7 @@ def _validate_doctolib_url(url: str, field: str = 'URL') -> None:
 def sanitize_booking_url(url: str) -> str:
     """Return an HTML-safe, validated booking URL; falls back to doctolib.de root."""
     try:
-        _validate_doctolib_url(url, 'booking_url')
+        validate_doctolib_url(url, 'booking_url')
         return html.escape(url, quote=True)
     except ValueError:
         return 'https://www.doctolib.de/'
@@ -140,47 +142,41 @@ def extract_slot_entries(availabilities: dict, upcoming_days: int,
     return entries
 
 
-def resolve_upcoming_days(doctor: dict, default_days: int = 15) -> int:
+def resolve_upcoming_days(doctor: Doctor, default_days: int = 15) -> int:
     """Return the effective upcoming_days for *doctor*, falling back to *default_days*."""
-    raw_days = doctor.get('upcoming_days')
-    return int(raw_days) if raw_days is not None else default_days
+    return int(doctor.upcoming_days) if doctor.upcoming_days is not None else default_days
 
 
-def check_and_log_doctor(doctor: dict, default_days: int, add_log_fn) -> dict:
+def check_and_log_doctor(doctor: Doctor, default_days: int, add_log_fn) -> CheckResult:
     """Run an availability check for *doctor* and record the result via *add_log_fn*."""
     upcoming_days = resolve_upcoming_days(doctor, default_days)
     result = run_check(doctor, upcoming_days)
-    status = 'success' if result['success'] else 'error'
-    slots = result.get('slots_total', 0)
-    msg = f"Found {slots} slots" if result['success'] else result.get('error', '')
-    add_log_fn(doctor['name'], slots, status, msg)
+    status = 'success' if result.success else 'error'
+    slots = result.slots_total
+    msg = f"Found {slots} slots" if result.success else result.error
+    add_log_fn(doctor.name, slots, status, msg)
     return result
 
 
-def run_check(doctor: dict, upcoming_days: int) -> dict:
-    """
-    Check appointment availability for a single doctor on Doctolib.
-
-    Args:
-        doctor: dict with keys: name, availabilities_url, booking_url
-        upcoming_days: how many days ahead to consider "near future"
-
-    Returns:
-        dict with keys: doctor, slots_total, slots_exist, earlier_slots,
-                        earliest_slot, availabilities, success, [error]
-    """
-    doctor_name = doctor.get('name', '?')
+def run_check(doctor: Doctor, upcoming_days: int) -> CheckResult:
+    """Check appointment availability for a single doctor on Doctolib."""
+    doctor_name = doctor.name
 
     try:
-        avail_url = doctor['availabilities_url']
+        avail_url = doctor.availabilities_url
 
         # H-1: validate URL is a safe Doctolib HTTPS endpoint before fetching
-        _validate_doctolib_url(avail_url, 'availabilities_url')
+        validate_doctolib_url(avail_url, 'availabilities_url')
 
         today = date.today()
         availabilities, error = _fetch_availabilities(avail_url, today, doctor_name)
         if error:
-            return {'doctor': doctor, 'success': False, 'error': error}
+            return CheckResult(
+                doctor=doctor,
+                success=False,
+                upcoming_days=upcoming_days,
+                error=error,
+            )
 
         # Filter slots to only those within the doctor's configured upcoming_days window.
         # upcoming_days=0 means "today only"; otherwise slots up to N days from now qualify.
@@ -194,39 +190,47 @@ def run_check(doctor: dict, upcoming_days: int) -> dict:
         if block_is_empty and next_date and next_date <= cutoff_date:
             followup, error = _fetch_availabilities(avail_url, next_date, doctor_name)
             if error:
-                return {'doctor': doctor, 'success': False, 'error': error}
+                return CheckResult(
+                    doctor=doctor,
+                    success=False,
+                    upcoming_days=upcoming_days,
+                    error=error,
+                )
             availabilities['availabilities'] += followup['availabilities']
 
         slot_entries = extract_slot_entries(availabilities, upcoming_days, today=today)
-        slots_in_window = len(slot_entries)
-        slots_exist = slots_in_window > 0
-        earlier_slots = slots_exist
         earliest_slot = (
             min(date.fromisoformat(d) for _, d in slot_entries)
             if slot_entries else None
         )
 
-        return {
-            'doctor':         doctor,
-            'slots_total':    slots_in_window,
-            'slots_exist':    slots_exist,
-            'earlier_slots':  earlier_slots,
-            'earliest_slot':  earliest_slot,
-            'availabilities': availabilities,
-            'upcoming_days':  upcoming_days,
-            'success':        True,
-        }
+        return CheckResult(
+            doctor=doctor,
+            success=True,
+            upcoming_days=upcoming_days,
+            slot_entries=slot_entries,
+            earliest_slot=earliest_slot,
+        )
 
     except ValueError as e:
         # URL validation errors – safe to show as-is (no secrets)
         logger.error("run_check validation error for doctor '%s': %s", doctor_name, e)
-        return {'doctor': doctor, 'success': False, 'error': str(e)}
+        return CheckResult(
+            doctor=doctor,
+            success=False,
+            upcoming_days=upcoming_days,
+            error=str(e),
+        )
 
     except Exception as e:
         # H-2: log full detail server-side only
         logger.error("run_check unexpected error for doctor '%s': %s", doctor_name, e, exc_info=True)
-        return {'doctor': doctor, 'success': False,
-                'error': f'Unerwarteter Fehler: {type(e).__name__}'}
+        return CheckResult(
+            doctor=doctor,
+            success=False,
+            upcoming_days=upcoming_days,
+            error=f'Unerwarteter Fehler: {type(e).__name__}',
+        )
 
 
 def _http_error_to_user_message(status_code: int) -> str:

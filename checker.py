@@ -107,6 +107,56 @@ def _next_slot_date(availabilities: dict):
         return None
 
 
+def compute_cutoff_date(upcoming_days: int, today: date = None) -> date:
+    """Return the last date (inclusive) within *upcoming_days* from *today*."""
+    base = today or date.today()
+    return base if upcoming_days == 0 else base + timedelta(days=upcoming_days)
+
+
+def extract_slot_entries(availabilities: dict, upcoming_days: int,
+                         today: date = None) -> list:
+    """Return (slot_key, slot_date_iso) pairs for all slots within *upcoming_days*."""
+    cutoff = compute_cutoff_date(upcoming_days, today=today)
+    entries = []
+    for day in (availabilities or {}).get('availabilities', []):
+        slots = day.get('slots') or []
+        if not slots:
+            continue
+        try:
+            slot_date = datetime.fromisoformat(day['date']).date()
+        except (ValueError, KeyError, TypeError):
+            continue
+        if slot_date > cutoff:
+            continue
+        date_str = slot_date.isoformat()
+        for slot in slots:
+            if isinstance(slot, str):
+                key = slot
+            elif isinstance(slot, dict):
+                key = slot.get('start_date') or json.dumps(slot, sort_keys=True)
+            else:
+                key = str(slot)
+            entries.append((key, date_str))
+    return entries
+
+
+def resolve_upcoming_days(doctor: dict, default_days: int = 15) -> int:
+    """Return the effective upcoming_days for *doctor*, falling back to *default_days*."""
+    raw_days = doctor.get('upcoming_days')
+    return int(raw_days) if raw_days is not None else default_days
+
+
+def check_and_log_doctor(doctor: dict, default_days: int, add_log_fn) -> dict:
+    """Run an availability check for *doctor* and record the result via *add_log_fn*."""
+    upcoming_days = resolve_upcoming_days(doctor, default_days)
+    result = run_check(doctor, upcoming_days)
+    status = 'success' if result['success'] else 'error'
+    slots = result.get('slots_total', 0)
+    msg = f"Found {slots} slots" if result['success'] else result.get('error', '')
+    add_log_fn(doctor['name'], slots, status, msg)
+    return result
+
+
 def run_check(doctor: dict, upcoming_days: int) -> dict:
     """
     Check appointment availability for a single doctor on Doctolib.
@@ -127,19 +177,14 @@ def run_check(doctor: dict, upcoming_days: int) -> dict:
         # H-1: validate URL is a safe Doctolib HTTPS endpoint before fetching
         _validate_doctolib_url(avail_url, 'availabilities_url')
 
-        availabilities, error = _fetch_availabilities(avail_url, date.today(), doctor_name)
+        today = date.today()
+        availabilities, error = _fetch_availabilities(avail_url, today, doctor_name)
         if error:
             return {'doctor': doctor, 'success': False, 'error': error}
 
-        slots_total = availabilities['total']
-
         # Filter slots to only those within the doctor's configured upcoming_days window.
         # upcoming_days=0 means "today only"; otherwise slots up to N days from now qualify.
-        today = datetime.today().date()
-        if upcoming_days == 0:
-            cutoff_date = today
-        else:
-            cutoff_date = today + timedelta(days=upcoming_days)
+        cutoff_date = compute_cutoff_date(upcoming_days, today=today)
 
         # One request covers only DOCTOLIB_MAX_LIMIT days. When that block is empty,
         # Doctolib names the next free slot, so one more request reaches it however
@@ -152,20 +197,14 @@ def run_check(doctor: dict, upcoming_days: int) -> dict:
                 return {'doctor': doctor, 'success': False, 'error': error}
             availabilities['availabilities'] += followup['availabilities']
 
-        slots_in_window = 0
-        earlier_slots = False
-        earliest_slot = None
-        for day in availabilities['availabilities']:
-            if not day['slots']:
-                continue
-            slot_date = datetime.fromisoformat(day['date']).date()
-            if slot_date <= cutoff_date:
-                slots_in_window += len(day['slots'])
-                earlier_slots = True
-                if earliest_slot is None or slot_date < earliest_slot:
-                    earliest_slot = slot_date
-
+        slot_entries = extract_slot_entries(availabilities, upcoming_days, today=today)
+        slots_in_window = len(slot_entries)
         slots_exist = slots_in_window > 0
+        earlier_slots = slots_exist
+        earliest_slot = (
+            min(date.fromisoformat(d) for _, d in slot_entries)
+            if slot_entries else None
+        )
 
         return {
             'doctor':         doctor,

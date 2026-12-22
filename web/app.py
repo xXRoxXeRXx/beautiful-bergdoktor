@@ -1,9 +1,7 @@
 import hmac
 import os
 import sys
-import json
 import secrets
-import urllib.request
 from datetime import datetime, timedelta
 from functools import wraps
 from flask import (Flask, render_template, request, redirect,
@@ -12,8 +10,8 @@ from flask import (Flask, render_template, request, redirect,
 # Shared modules live in /app (parent of /app/web)
 sys.path.insert(0, '/app')
 import database as db
-from checker import MAX_UPCOMING_DAYS, run_check, _validate_doctolib_url
-from notifications import format_availability_message
+from checker import MAX_UPCOMING_DAYS, check_and_log_doctor, _validate_doctolib_url
+from notifications import format_availability_message, send_telegram_message
 
 app = Flask(__name__)
 
@@ -97,27 +95,6 @@ def csrf_protect(f):
 
 
 # ── Telegram helpers ──────────────────────────────────────────────────────────
-
-def send_telegram_message(token, chat_id, message):
-    """Send a Telegram message via HTTP POST."""
-    payload = json.dumps({
-        'chat_id':                  chat_id,
-        'text':                     message,
-        'parse_mode':               'HTML',
-        'disable_web_page_preview': True,
-    }).encode('utf-8')
-    req = urllib.request.Request(
-        f'https://api.telegram.org/bot{token}/sendMessage',
-        data=payload,
-        headers={'Content-Type': 'application/json'},
-        method='POST'
-    )
-    try:
-        urllib.request.urlopen(req, timeout=10)
-        return True, None
-    except Exception as e:
-        return False, str(e)
-
 
 def build_and_send_telegram(results, upcoming_days=15):
     """Build a Telegram message from check results and send it. Returns (sent, error)."""
@@ -342,16 +319,10 @@ def test_doctor(doctor_id):
     except ValueError:
         default_days = 15
 
-    upcoming_days = int(doctor['upcoming_days']) if doctor.get('upcoming_days') is not None else default_days
-    result = run_check(doctor, upcoming_days)
-
-    status = 'success' if result['success'] else 'error'
-    slots  = result.get('slots_total', 0)
-    # H-2: only log sanitized error (run_check already returns a safe string)
-    msg = f"Found {slots} slots" if result['success'] else result.get('error', '')
-    db.add_log(doctor['name'], slots, status, msg)
-
-    tg_sent, tg_error = build_and_send_telegram([result], upcoming_days)
+    result = check_and_log_doctor(doctor, default_days, db.add_log)
+    tg_sent, tg_error = build_and_send_telegram(
+        [result], result.get('upcoming_days', default_days)
+    )
 
     # H-2: strip raw availabilities blob and internal doctor dict from API response
     return jsonify({
@@ -379,18 +350,9 @@ def run_test():
         default_days = 15
 
     doctors = db.get_active_doctors()
-    results = []
-    for doctor in doctors:
-        raw_days = doctor.get('upcoming_days')
-        upcoming_days = int(raw_days) if raw_days is not None else default_days
-        result = run_check(doctor, upcoming_days)
-        status = 'success' if result['success'] else 'error'
-        slots  = result.get('slots_total', 0)
-        msg    = f"Found {slots} slots" if result['success'] else result.get('error', '')
-        db.add_log(doctor['name'], slots, status, msg)
-        results.append(result)
+    results = [check_and_log_doctor(doctor, default_days, db.add_log) for doctor in doctors]
 
-    tg_sent, tg_error = build_and_send_telegram(results)
+    tg_sent, tg_error = build_and_send_telegram(results, default_days)
 
     return jsonify({
         'results': [{

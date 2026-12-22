@@ -1,13 +1,36 @@
 """
-Shared Telegram notification formatting used by both the bot and the web interface.
+Shared Telegram notification formatting and sending used by both the bot and the web interface.
 """
 from datetime import date, datetime
+import json
+import urllib.request
 
 from checker import sanitize_booking_url
 
 # How far away the earliest slot may be for each urgency label in notifications
 SHORT_TERM_DAYS = 14
 MEDIUM_TERM_DAYS = 60
+
+
+def send_telegram_message(token: str, chat_id: str, message: str) -> tuple:
+    """Send a Telegram message via HTTP POST. Returns (sent, error)."""
+    payload = json.dumps({
+        'chat_id':                  chat_id,
+        'text':                     message,
+        'parse_mode':               'HTML',
+        'disable_web_page_preview': True,
+    }).encode('utf-8')
+    req = urllib.request.Request(
+        f'https://api.telegram.org/bot{token}/sendMessage',
+        data=payload,
+        headers={'Content-Type': 'application/json'},
+        method='POST',
+    )
+    try:
+        urllib.request.urlopen(req, timeout=10)
+        return True, None
+    except Exception as e:
+        return False, str(e)
 
 
 def describe_earliest_slot(earliest_slot: date) -> tuple:

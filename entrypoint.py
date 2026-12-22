@@ -21,12 +21,13 @@ def log(message):
 
 
 def run_web():
-    """Start the Flask web interface (blocking)."""
+    """Start the Flask web interface via Waitress WSGI server (blocking)."""
     # Import here so Flask only loads in this thread
+    from waitress import serve
     from web.app import app
     port = int(os.getenv('WEB_PORT', '8080'))
     log(f"Starting web interface on port {port}...")
-    app.run(host='0.0.0.0', port=port, debug=False, use_reloader=False)
+    serve(app, host='0.0.0.0', port=port, threads=4, ident='')
 
 
 def run_bot_loop():

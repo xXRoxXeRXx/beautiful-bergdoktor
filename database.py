@@ -9,7 +9,7 @@ from models import Doctor
 _raw_db_path = os.getenv('DB_PATH', '/data/bergdoktorbot.db')
 _db_resolved  = pathlib.Path(_raw_db_path).resolve()
 _db_allowed   = pathlib.Path('/data').resolve()
-if not str(_db_resolved).startswith(str(_db_allowed)):
+if not _db_resolved.is_relative_to(_db_allowed):
     raise RuntimeError(
         f"DB_PATH '{_raw_db_path}' resolves outside the allowed directory '{_db_allowed}'"
     )

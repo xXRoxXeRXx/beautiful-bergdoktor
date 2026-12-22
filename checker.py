@@ -53,6 +53,17 @@ def sanitize_booking_url(url: str) -> str:
         return 'https://www.doctolib.de/'
 
 
+class _DoctolibRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Ensure every HTTP redirect target still points to an allowed Doctolib HTTPS URL."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_doctolib_url(newurl, 'redirect_url')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_http_opener = urllib.request.build_opener(_DoctolibRedirectHandler())
+
+
 def _fetch_availabilities(avail_url: str, start_date: date, doctor_name: str):
     """Fetch one block of days from Doctolib. Returns (availabilities, error_message)."""
     url_parts = urllib.parse.urlparse(avail_url)
@@ -71,7 +82,7 @@ def _fetch_availabilities(avail_url: str, start_date: date, doctor_name: str):
     req.add_header('X-Requested-With', 'XMLHttpRequest')
 
     try:
-        raw = urllib.request.urlopen(req, timeout=10).read()
+        raw = _http_opener.open(req, timeout=10).read()
     except urllib.error.HTTPError as http_err:
         raw = http_err.read()
         body_preview = raw[:200].decode('utf-8', errors='replace')

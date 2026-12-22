@@ -63,7 +63,8 @@
                             Bearbeiten
                         </a>
                         <form method="POST" action="{{ url_for('doctors.delete_doctor', doctor_id=doctor.id) }}"
-                              onsubmit="return confirm('Arzt &quot;{{ doctor.name }}&quot; wirklich löschen?')">
+                              class="delete-doctor-form"
+                              data-doctor-name="{{ doctor.name }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-danger btn-sm btn-icon" title="Löschen" aria-label="Arzt löschen">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -102,6 +103,14 @@
 
 <script>
 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+document.querySelectorAll('.delete-doctor-form').forEach(form => {
+    form.addEventListener('submit', e => {
+        if (!confirm(`Arzt "${form.dataset.doctorName}" wirklich löschen?`)) {
+            e.preventDefault();
+        }
+    });
+});
 
 function escapeHtml(str) {
     return String(str ?? '')

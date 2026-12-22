@@ -4,7 +4,7 @@ Flask web application factory and startup configuration.
 import os
 import sys
 from datetime import timedelta
-from flask import Flask
+from flask import Flask, request
 
 # Shared modules live in the repo root (parent of web/)
 _ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,8 +33,27 @@ def create_app() -> Flask:
         )
     flask_app.secret_key = secret
 
-    # L-1: sessions expire after 8 hours
+    # L-1 & session cookie hardening
     flask_app.permanent_session_lifetime = timedelta(hours=8)
+    flask_app.config['SESSION_COOKIE_HTTPONLY'] = True
+    flask_app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    flask_app.config['SESSION_COOKIE_SECURE'] = (
+        os.getenv('SESSION_COOKIE_SECURE', 'false').strip().lower() in ('true', '1', 'yes')
+    )
+
+    # Optional reverse-proxy support (e.g. TRUST_PROXY_COUNT=1 behind nginx/Caddy/Traefik)
+    try:
+        proxy_count = max(0, int(os.getenv('TRUST_PROXY_COUNT', '0')))
+    except ValueError:
+        proxy_count = 0
+    if proxy_count > 0:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        flask_app.wsgi_app = ProxyFix(
+            flask_app.wsgi_app,
+            x_for=proxy_count,
+            x_proto=proxy_count,
+            x_host=proxy_count,
+        )
 
     # C-1: no default credentials – refuse to start if unset
     web_user = os.getenv('WEB_USER', '')
@@ -52,6 +71,26 @@ def create_app() -> Flask:
     # Expose CSRF token generator to Jinja2 templates
     flask_app.jinja_env.globals['csrf_token'] = generate_csrf_token
 
+    @flask_app.after_request
+    def set_security_headers(response):
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['Referrer-Policy'] = 'same-origin'
+        response.headers['Content-Security-Policy'] = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; "
+            "font-src 'self'; "
+            "connect-src 'self'; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'"
+        )
+        if not request.path.startswith('/static/'):
+            response.headers['Cache-Control'] = 'no-store'
+        return response
+
     # Register blueprints
     flask_app.register_blueprint(auth_bp)
     flask_app.register_blueprint(dashboard_bp)
@@ -66,5 +105,6 @@ app = create_app()
 
 
 if __name__ == '__main__':
+    from waitress import serve
     port = int(os.getenv('WEB_PORT', '8080'))
-    app.run(host='0.0.0.0', port=port, debug=False)
+    serve(app, host='0.0.0.0', port=port, threads=4, ident='')

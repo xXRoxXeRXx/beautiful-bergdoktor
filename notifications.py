@@ -2,19 +2,43 @@
 Shared Telegram notification formatting and sending used by both the bot and the web interface.
 """
 from datetime import date, datetime
+import html
 import json
+import logging
+import re
+import urllib.error
 import urllib.request
 
 from checker import sanitize_booking_url
 from models import CheckResult
 
+logger = logging.getLogger(__name__)
+
 # How far away the earliest slot may be for each urgency label in notifications
 SHORT_TERM_DAYS = 14
 MEDIUM_TERM_DAYS = 60
 
+_TELEGRAM_TOKEN_RE = re.compile(r'^\d+:[A-Za-z0-9_-]{20,}$')
+_TELEGRAM_CHAT_ID_RE = re.compile(r'^-?\d{1,20}$')
+
+
+def is_valid_telegram_token(token: str) -> bool:
+    """Return True if *token* matches the expected Telegram Bot API token format."""
+    return bool(token and _TELEGRAM_TOKEN_RE.match(token))
+
+
+def is_valid_telegram_chat_id(chat_id: str) -> bool:
+    """Return True if *chat_id* is a valid numeric Telegram chat ID."""
+    return bool(chat_id and _TELEGRAM_CHAT_ID_RE.match(str(chat_id)))
+
 
 def send_telegram_message(token: str, chat_id: str, message: str) -> tuple:
     """Send a Telegram message via HTTP POST. Returns (sent, error)."""
+    if not is_valid_telegram_token(token):
+        return False, 'Ungültiges Telegram-Bot-Token-Format'
+    if not is_valid_telegram_chat_id(chat_id):
+        return False, 'Ungültige Telegram-Chat-ID'
+
     payload = json.dumps({
         'chat_id':                  chat_id,
         'text':                     message,
@@ -30,8 +54,15 @@ def send_telegram_message(token: str, chat_id: str, message: str) -> tuple:
     try:
         urllib.request.urlopen(req, timeout=10)
         return True, None
+    except urllib.error.HTTPError as e:
+        logger.error("Telegram API HTTP error: %s", e.code)
+        return False, f'Telegram-API-Fehler (HTTP {e.code})'
+    except urllib.error.URLError as e:
+        logger.error("Telegram API network error: %s", type(e.reason).__name__)
+        return False, 'Telegram-API nicht erreichbar'
     except Exception as e:
-        return False, str(e)
+        logger.error("Telegram unexpected error: %s", type(e).__name__)
+        return False, f'Telegram-Versand fehlgeschlagen ({type(e).__name__})'
 
 
 def describe_earliest_slot(earliest_slot: date) -> tuple:
@@ -71,10 +102,11 @@ def format_availability_message(results: list[CheckResult], default_upcoming_day
         days = result.upcoming_days if result.upcoming_days is not None else default_upcoming_days
         urgency, earliest_text = describe_earliest_slot(result.earliest_slot)
         slot_word = f'{slots} freier Termin' if slots == 1 else f'{slots} freie Termine'
-        # M-4: sanitize booking_url before embedding in Telegram HTML
+        # M-4: sanitize booking_url and escape doctor.name before embedding in Telegram HTML
         safe_url = sanitize_booking_url(doctor.booking_url)
+        safe_name = html.escape(doctor.name)
         message += (
-            f'{urgency} · <b>{doctor.name}</b>\n'
+            f'{urgency} · <b>{safe_name}</b>\n'
             f'📅 {slot_word} in den nächsten {days} Tagen\n'
             f'🗓 Nächster Termin: {earliest_text}\n'
             f'👉 <a href="{safe_url}">Jetzt buchen</a>\n\n'

@@ -23,10 +23,6 @@ DOCTOLIB_MAX_LIMIT = 15
 # Longest look-ahead window selectable per doctor
 MAX_UPCOMING_DAYS = 365
 
-# How far away the earliest slot may be for each urgency label in notifications
-SHORT_TERM_DAYS = 14
-MEDIUM_TERM_DAYS = 60
-
 # URL constraints (H-1 / SSRF)
 _ALLOWED_SCHEMES   = {'https'}
 _ALLOWED_HOSTNAMES = {'.doctolib.de', '.doctolib.fr', '.doctolib.it'}
@@ -109,25 +105,6 @@ def _next_slot_date(availabilities: dict):
         return date.fromisoformat(availabilities['next_slot'][:10])
     except (KeyError, TypeError, ValueError):
         return None
-
-
-def describe_earliest_slot(earliest_slot: date) -> tuple:
-    """Return (urgency label, date text) for a notification about *earliest_slot*."""
-    days_away = (earliest_slot - date.today()).days
-    if days_away <= SHORT_TERM_DAYS:
-        label = '🔴 Kurzfristig'
-    elif days_away <= MEDIUM_TERM_DAYS:
-        label = '🟡 Mittelfristig'
-    else:
-        label = '🟢 Langfristig'
-
-    if days_away <= 0:
-        relative = 'heute'
-    elif days_away == 1:
-        relative = 'morgen'
-    else:
-        relative = f'in {days_away} Tagen'
-    return label, f'{earliest_slot.strftime("%d.%m.%Y")} ({relative})'
 
 
 def run_check(doctor: dict, upcoming_days: int) -> dict:

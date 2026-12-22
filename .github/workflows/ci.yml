@@ -26,6 +26,7 @@ jobs:
       run: |
         python -m py_compile notifyDoctolibDoctorsAppointment.py
         python -m py_compile checker.py
+        python -m py_compile notifications.py
         python -m py_compile database.py
         python -m py_compile entrypoint.py
         python -m py_compile web/app.py
@@ -55,5 +56,5 @@ jobs:
           -e TELEGRAM_CHAT_ID=-123456789 \
           --entrypoint python \
           bergdoktorbot-test \
-          -m py_compile database.py checker.py notifyDoctolibDoctorsAppointment.py
+          -m py_compile database.py checker.py notifications.py notifyDoctolibDoctorsAppointment.py
         echo "✅ Container starts and modules load successfully"

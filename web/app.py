@@ -12,8 +12,8 @@ from flask import (Flask, render_template, request, redirect,
 # Shared modules live in /app (parent of /app/web)
 sys.path.insert(0, '/app')
 import database as db
-from checker import (MAX_UPCOMING_DAYS, describe_earliest_slot, run_check,
-                     sanitize_booking_url, _validate_doctolib_url)
+from checker import MAX_UPCOMING_DAYS, run_check, _validate_doctolib_url
+from notifications import format_availability_message
 
 app = Flask(__name__)
 
@@ -136,33 +136,7 @@ def build_and_send_telegram(results, upcoming_days=15):
     if not available:
         return False, 'Keine Slots gefunden – keine Nachricht gesendet'
 
-    now = datetime.now()
-    date_str = now.strftime('%d.%m.%Y %H:%M')
-    divider = '\u2500' * 28
-
-    message = (
-        '\U0001f3e5 <b>Arzttermin verf\u00fcgbar!</b>\n'
-        f'<i>{date_str} Uhr</i>\n'
-        f'{divider}\n\n'
-    )
-
-    for r in available:
-        doctor = r['doctor']
-        slots  = r['slots_total']
-        days   = r.get('upcoming_days', upcoming_days)
-        urgency, earliest_text = describe_earliest_slot(r['earliest_slot'])
-        slot_word = f'{slots} freier Termin' if slots == 1 else f'{slots} freie Termine'
-        # M-4: sanitize booking_url before embedding in Telegram HTML
-        safe_url = sanitize_booking_url(doctor.get('booking_url', ''))
-
-        message += (
-            f'{urgency} \u00b7 <b>{doctor["name"]}</b>\n'
-            f'\U0001f4c5 {slot_word} in den n\u00e4chsten {days} Tagen\n'
-            f'\U0001f5d3 N\u00e4chster Termin: {earliest_text}\n'
-            f'\U0001f449 <a href="{safe_url}">Jetzt buchen</a>\n\n'
-        )
-
-    message += f'{divider}\n\U0001f916 <i>Der BergdoktorBot</i>'
+    message = format_availability_message(available, default_upcoming_days=upcoming_days)
     return send_telegram_message(token, chat_id, message)
 
 
@@ -214,6 +188,15 @@ def logout():
 
 _MAX_NAME_LEN = 200
 _MAX_URL_LEN  = 2048
+
+
+def _parse_upcoming_days(form, default: int = 15) -> int:
+    """Parse and clamp `upcoming_days` from a submitted doctor form."""
+    try:
+        upcoming_days = int(form.get('upcoming_days', str(default)))
+    except ValueError:
+        upcoming_days = default
+    return max(0, min(MAX_UPCOMING_DAYS, upcoming_days))
 
 
 def _validate_doctor_form(name, availabilities_url, booking_url):
@@ -269,11 +252,7 @@ def add_doctor():
         name               = request.form.get('name', '').strip()
         availabilities_url = request.form.get('availabilities_url', '').strip()
         booking_url        = request.form.get('booking_url', '').strip()
-        try:
-            upcoming_days = int(request.form.get('upcoming_days', '15'))
-        except ValueError:
-            upcoming_days = 15
-        upcoming_days = max(0, min(MAX_UPCOMING_DAYS, upcoming_days))
+        upcoming_days      = _parse_upcoming_days(request.form)
 
         err = _validate_doctor_form(name, availabilities_url, booking_url)
         if err:
@@ -300,11 +279,7 @@ def edit_doctor(doctor_id):
         availabilities_url = request.form.get('availabilities_url', '').strip()
         booking_url        = request.form.get('booking_url', '').strip()
         active             = request.form.get('active') == 'on'
-        try:
-            upcoming_days = int(request.form.get('upcoming_days', '15'))
-        except ValueError:
-            upcoming_days = 15
-        upcoming_days = max(0, min(MAX_UPCOMING_DAYS, upcoming_days))
+        upcoming_days      = _parse_upcoming_days(request.form)
 
         err = _validate_doctor_form(name, availabilities_url, booking_url)
         if err:

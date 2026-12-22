@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir flask
 
 # Copy all application files
 COPY checker.py .
+COPY notifications.py .
 COPY database.py .
 COPY notifyDoctolibDoctorsAppointment.py .
 COPY entrypoint.py .

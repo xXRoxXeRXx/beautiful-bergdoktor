@@ -247,11 +247,17 @@ def doctors():
 @login_required
 @csrf_protect
 def add_doctor():
+    current_settings = db.get_settings()
+    try:
+        default_days = max(0, min(MAX_UPCOMING_DAYS, int(current_settings.get('upcoming_days', '15'))))
+    except ValueError:
+        default_days = 15
+
     if request.method == 'POST':
         name               = request.form.get('name', '').strip()
         availabilities_url = request.form.get('availabilities_url', '').strip()
         booking_url        = request.form.get('booking_url', '').strip()
-        upcoming_days      = _parse_upcoming_days(request.form)
+        upcoming_days      = _parse_upcoming_days(request.form, default=default_days)
 
         err = _validate_doctor_form(name, availabilities_url, booking_url)
         if err:
@@ -261,7 +267,8 @@ def add_doctor():
             flash(f'Arzt "{name}" wurde hinzugefügt', 'success')
             return redirect(url_for('doctors'))
 
-    return render_template('doctor_form.html', doctor=None, action='add')
+    return render_template('doctor_form.html', doctor=None, action='add',
+                           default_upcoming_days=default_days)
 
 
 @app.route('/doctors/<int:doctor_id>/edit', methods=['GET', 'POST'])
@@ -429,10 +436,16 @@ def settings():
         current   = db.get_settings()
         token_to_save = new_token if new_token else current.get('telegram_bot_token', '')
 
+        try:
+            current_days = int(current.get('upcoming_days', '15'))
+        except ValueError:
+            current_days = 15
+        upcoming_days = _parse_upcoming_days(request.form, default=current_days)
+
         db.save_settings({
             'telegram_bot_token': token_to_save,
             'telegram_chat_id':   request.form.get('telegram_chat_id', '').strip(),
-            'upcoming_days':      request.form.get('upcoming_days', '15').strip(),
+            'upcoming_days':      str(upcoming_days),
             'interval_minutes':   request.form.get('interval_minutes', '5').strip(),
         })
         flash('Einstellungen gespeichert', 'success')

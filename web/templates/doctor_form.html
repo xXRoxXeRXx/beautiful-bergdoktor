@@ -36,7 +36,11 @@
         <div class="form-group">
             <label for="upcoming_days">Zeitraum prüfen</label>
             <select id="upcoming_days" name="upcoming_days">
-                {% set selected_days = doctor.upcoming_days if doctor else 15 %}
+                {% set preset_days = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30, 60, 90, 180, 365] %}
+                {% set selected_days = doctor.upcoming_days if doctor else (default_upcoming_days | default(15)) %}
+                {% if selected_days not in preset_days %}
+                <option value="{{ selected_days }}" selected>{{ '1 Tag' if selected_days == 1 else selected_days ~ ' Tage' }}</option>
+                {% endif %}
                 <option value="0"  {{ 'selected' if selected_days == 0  else '' }}>Heute</option>
                 <option value="2"  {{ 'selected' if selected_days == 2  else '' }}>2 Tage</option>
                 <option value="3"  {{ 'selected' if selected_days == 3  else '' }}>3 Tage</option>

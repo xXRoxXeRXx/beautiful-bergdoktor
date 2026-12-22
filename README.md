@@ -129,7 +129,7 @@ WEB_PORT=8080
 |---|---|---|
 | Telegram Bot Token | Token from @BotFather | — |
 | Telegram Chat ID | Group chat ID (negative number) | — |
-| Tage vorausschauen | Days ahead to check for slots (up to 365; beyond Doctolib's 15-day block, the bot jumps to the next free slot) | 15 |
+| Standard-Zeitraum (Tage vorausschauen) | Global default days ahead to check (0 = today only, up to 365; pre-filled for new doctors and used as fallback when no per-doctor value is set) | 15 |
 | Check-Intervall | Minutes between checks — applied after the next cycle, no restart needed | 5 |
 
 ### Doctor fields in the Web Dashboard
@@ -139,6 +139,7 @@ WEB_PORT=8080
 | Name | Display name shown in Telegram and logs | ✅ |
 | Availabilities URL | Full `availabilities.json` URL from DevTools Network tab | ✅ |
 | Booking URL | Booking page URL on Doctolib | — |
+| Zeitraum prüfen | Per-doctor days ahead to check for slots (0 = today only, up to 365; beyond Doctolib's 15-day block, the bot jumps to the next free slot; defaults to the global setting) | — |
 | Aktiv | Enable or disable without deleting | — |
 
 ---

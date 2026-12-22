@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional SemVer version to tag the image with (e.g. 1.2.3 or v1.2.3). Leave empty to tag by branch and commit SHA only."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  docker:
+    name: Build & publish multi-arch image
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Resolve image name and version
+      id: prep
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        # GHCR requires lowercase repository names
+        image="ghcr.io/${GITHUB_REPOSITORY,,}"
+        echo "image=${image}" >> "$GITHUB_OUTPUT"
+
+        if [[ "${GITHUB_EVENT_NAME}" == "release" ]]; then
+          version="${GITHUB_REF_NAME}"
+        else
+          version="${INPUT_VERSION}"
+        fi
+        version="${version#v}"
+
+        if [[ -n "${version}" && ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+          echo "::error::'${version}' is not a valid SemVer version (expected X.Y.Z, optionally prefixed with 'v')."
+          exit 1
+        fi
+        echo "version=${version}" >> "$GITHUB_OUTPUT"
+        echo "Image:   ${image}"
+        echo "Version: ${version:-<none>}"
+
+    - name: Docker metadata (tags & OCI labels)
+      id: meta
+      uses: docker/metadata-action@v6
+      with:
+        images: ${{ steps.prep.outputs.image }}
+        flavor: |
+          latest=auto
+        tags: |
+          type=semver,pattern={{version}},value=${{ steps.prep.outputs.version }},enable=${{ steps.prep.outputs.version != '' }}
+          type=semver,pattern=v{{version}},value=${{ steps.prep.outputs.version }},enable=${{ steps.prep.outputs.version != '' }}
+          type=semver,pattern={{major}}.{{minor}},value=${{ steps.prep.outputs.version }},enable=${{ steps.prep.outputs.version != '' }}
+          type=ref,event=branch,enable=${{ steps.prep.outputs.version == '' }}
+          type=sha,enable=${{ steps.prep.outputs.version == '' }}
+        labels: |
+          org.opencontainers.image.title=Beautiful Bergdoktor
+          org.opencontainers.image.description=Doctolib appointment monitor with Telegram notifications and a web dashboard
+          org.opencontainers.image.licenses=MIT
+
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Log in to GHCR
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build and push
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        platforms: linux/amd64,linux/arm64
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        annotations: ${{ steps.meta.outputs.annotations }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Summary
+      shell: bash
+      env:
+        TAGS: ${{ steps.meta.outputs.tags }}
+      run: |
+        {
+          echo "### Published image"
+          echo
+          echo "Platforms: \`linux/amd64\`, \`linux/arm64\`"
+          echo
+          echo "Tags:"
+          echo '```'
+          echo "${TAGS}"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"

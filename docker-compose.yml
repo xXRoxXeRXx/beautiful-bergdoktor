@@ -1,6 +1,11 @@
 services:
   bergdoktorbot:
-    build: .
+    # Prebuilt multi-arch image (linux/amd64, linux/arm64) published on GitHub Releases.
+    # Pin a specific version (e.g. :1.2 or :1.2.3) instead of :latest for reproducible deployments.
+    image: ghcr.io/xxroxxerxx/beautiful-bergdoktor:latest
+    # To build the image locally from a cloned repository instead, uncomment the next line
+    # and run: docker compose up -d --build
+    # build: .
     container_name: bergdoktorbot
     env_file:
       - .env

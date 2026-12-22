@@ -3,6 +3,8 @@
 [![License](https://img.shields.io/github/license/xXRoxXeRXx/beautiful-bergdoktor)](LICENSE.md)
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![Release](https://github.com/xXRoxXeRXx/beautiful-bergdoktor/actions/workflows/release.yml/badge.svg)](https://github.com/xXRoxXeRXx/beautiful-bergdoktor/actions/workflows/release.yml)
+[![GHCR](https://img.shields.io/badge/ghcr.io-beautiful--bergdoktor-2496ED?logo=docker&logoColor=white)](https://github.com/xXRoxXeRXx/beautiful-bergdoktor/pkgs/container/beautiful-bergdoktor)
 
 ![Beautiful Bergdoktor banner](images/Der_Bergdoktor_banner_with_working_title_and_project_description.jpg)
 
@@ -20,6 +22,7 @@ Monitor multiple [Doctolib.de](https://www.doctolib.de/) doctors for appointment
 - All configuration stored in a persistent SQLite database
 - Instant Telegram alerts when new appointments open up (with SQLite-backed slot deduplication)
 - Single Docker container — bot loop + web interface in one image
+- Prebuilt multi-arch images (`linux/amd64`, `linux/arm64`) on GHCR — no local build required
 - Update the check interval without restarting the container
 - Dashboard secured with username / password + CSRF + rate limiting
 - SSRF-safe: only validates and fetches from `*.doctolib.de/.fr/.it` URLs
@@ -81,6 +84,37 @@ Both URLs are entered per doctor in the web dashboard.
 
 ### Step 3 — Start the Bot
 
+The bot ships as a prebuilt multi-arch image (`linux/amd64`, `linux/arm64` — e.g. Raspberry Pi) on the GitHub Container Registry:
+
+```
+ghcr.io/xxroxxerxx/beautiful-bergdoktor:latest
+```
+
+#### Option A — Prebuilt image (no clone, no build)
+
+```bash
+mkdir beautiful-bergdoktor && cd beautiful-bergdoktor
+
+# Download the compose file and environment template
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/xXRoxXeRXx/beautiful-bergdoktor/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/xXRoxXeRXx/beautiful-bergdoktor/main/.env.example
+nano .env   # set WEB_USER, WEB_PASS, FLASK_SECRET_KEY
+
+docker compose up -d
+```
+
+Available image tags:
+
+| Tag | Meaning |
+|---|---|
+| `latest` | Most recent stable release |
+| `X.Y.Z` / `vX.Y.Z` | Exact release version |
+| `X.Y` | Latest patch release of a minor version |
+
+> 💡 For reproducible deployments, pin a version (e.g. `:1.2`) in `docker-compose.yml` instead of `:latest`.
+
+#### Option B — Build locally from source
+
 ```bash
 git clone https://github.com/xXRoxXeRXx/beautiful-bergdoktor.git
 cd beautiful-bergdoktor
@@ -89,7 +123,8 @@ cd beautiful-bergdoktor
 cp .env.example .env
 nano .env   # set WEB_USER, WEB_PASS, FLASK_SECRET_KEY
 
-docker compose up -d
+# Uncomment the `build: .` line in docker-compose.yml, then:
+docker compose up -d --build
 ```
 
 ### Step 4 — Open the Dashboard
@@ -172,9 +207,27 @@ docker compose logs -f bergdoktorbot
 # Stop
 docker compose down
 
-# Rebuild after code changes
+# Update to the newest prebuilt image
+docker compose pull && docker compose up -d
+
+# Rebuild after code changes (requires `build: .` in docker-compose.yml)
 docker compose build --no-cache && docker compose up -d
 ```
+
+---
+
+## Releases & Docker Images
+
+Images are built and published automatically by [`.github/workflows/release.yml`](.github/workflows/release.yml):
+
+- **Trigger:** publishing a GitHub Release with a SemVer tag (e.g. `v1.2.3`), or manually via *Actions → Release → Run workflow* (optional `version` input; without it the image is tagged with the branch name and `sha-<commit>` only)
+- **Platforms:** `linux/amd64`, `linux/arm64` (QEMU + Buildx)
+- **Registry:** `ghcr.io/xxroxxerxx/beautiful-bergdoktor`, authenticated with the built-in `GITHUB_TOKEN`
+- **Tags:** `X.Y.Z`, `vX.Y.Z`, `X.Y` and `latest` (pre-releases such as `1.3.0-rc.1` get only their exact version tags and do not move `latest`)
+- **Labels:** OCI labels incl. `org.opencontainers.image.source`, so the package is linked to this repository
+- **Cache:** GitHub Actions build cache (`type=gha`)
+
+> ℹ️ After the first publish, set the package visibility to **Public** under *Packages → beautiful-bergdoktor → Package settings* so the image can be pulled without logging in.
 
 ---
 
@@ -199,7 +252,9 @@ docker compose build --no-cache && docker compose up -d
 │   ├── helpers.py                       Shared web parsing and validation helpers
 │   └── templates/                       Jinja2 HTML templates (dark mode UI)
 ├── Dockerfile                           Single image for bot and web
-├── docker-compose.yml                   One service, one volume
+├── docker-compose.yml                   One service, one volume (uses the prebuilt GHCR image)
+├── .github/workflows/ci.yml             Syntax check + Docker build/run smoke test
+├── .github/workflows/release.yml        Multi-arch image build & publish to GHCR on release
 ├── .env                                 Local config — not committed to git
 └── .env.example                         Template for new deployments
 ```

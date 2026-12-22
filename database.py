@@ -168,13 +168,48 @@ def add_log(doctor_name, slots_found, status, message=''):
     conn.close()
 
 
-def get_logs(limit=200):
+def _build_log_where(doctor_name=None, status=None):
+    clauses = []
+    params = []
+    if doctor_name:
+        clauses.append('doctor_name = ?')
+        params.append(doctor_name)
+    if status:
+        clauses.append('status = ?')
+        params.append(status)
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ''
+    return where_sql, params
+
+
+def get_logs(limit=200, offset=0, doctor_name=None, status=None):
     conn = get_connection()
+    where_sql, params = _build_log_where(doctor_name=doctor_name, status=status)
     logs = conn.execute(
-        'SELECT * FROM run_logs ORDER BY id DESC LIMIT ?', (limit,)
+        f'SELECT * FROM run_logs {where_sql} ORDER BY id DESC LIMIT ? OFFSET ?',
+        (*params, limit, offset)
     ).fetchall()
     conn.close()
     return [dict(l) for l in logs]
+
+
+def count_logs(doctor_name=None, status=None):
+    conn = get_connection()
+    where_sql, params = _build_log_where(doctor_name=doctor_name, status=status)
+    row = conn.execute(
+        f'SELECT COUNT(*) AS cnt FROM run_logs {where_sql}',
+        params
+    ).fetchone()
+    conn.close()
+    return row['cnt'] if row else 0
+
+
+def get_log_doctor_names():
+    conn = get_connection()
+    rows = conn.execute(
+        'SELECT DISTINCT doctor_name FROM run_logs ORDER BY doctor_name'
+    ).fetchall()
+    conn.close()
+    return [r['doctor_name'] for r in rows]
 
 
 def clear_logs():

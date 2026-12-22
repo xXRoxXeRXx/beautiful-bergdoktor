@@ -5,9 +5,13 @@
     <div style="display:flex; justify-content:space-between; align-items:flex-start;">
         <div>
             <h2>📜 Logs</h2>
-            <p>Letzte {{ logs|length }} Ausführungen</p>
+            <p>
+                {{ total }} {{ 'Eintrag' if total == 1 else 'Einträge' }}
+                {% if selected_doctor or selected_status %} (gefiltert){% endif %}
+                {% if total_pages > 1 %} · Seite {{ page }} von {{ total_pages }}{% endif %}
+            </p>
         </div>
-        {% if logs %}
+        {% if total > 0 or doctor_names %}
         <form method="POST" action="{{ url_for('clear_logs') }}"
               onsubmit="return confirm('Alle Logs wirklich löschen?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -16,6 +20,37 @@
         {% endif %}
     </div>
 </div>
+
+{% if doctor_names or selected_doctor or selected_status %}
+<div class="card" style="margin-bottom: 1rem; padding: 1rem 1.25rem;">
+    <form method="GET" action="{{ url_for('logs') }}"
+          style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end;">
+        <div class="form-group" style="margin-bottom:0; min-width:200px; flex:1;">
+            <label for="doctor">Arzt</label>
+            <select id="doctor" name="doctor">
+                <option value="">Alle Ärzte</option>
+                {% for name in doctor_names %}
+                <option value="{{ name }}" {{ 'selected' if selected_doctor == name else '' }}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0; min-width:160px;">
+            <label for="status">Status</label>
+            <select id="status" name="status">
+                <option value="">Alle Status</option>
+                <option value="success" {{ 'selected' if selected_status == 'success' else '' }}>✅ OK</option>
+                <option value="error" {{ 'selected' if selected_status == 'error' else '' }}>❌ Fehler</option>
+            </select>
+        </div>
+        <div style="display:flex; gap:0.5rem;">
+            <button type="submit" class="btn btn-primary btn-sm">🔍 Filtern</button>
+            {% if selected_doctor or selected_status %}
+            <a href="{{ url_for('logs') }}" class="btn btn-ghost btn-sm">Zurücksetzen</a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+{% endif %}
 
 <div class="card">
     {% if logs %}
@@ -56,10 +91,33 @@
         {% endfor %}
         </tbody>
     </table>
+
+    {% if total_pages > 1 %}
+    <div style="display:flex; justify-content:space-between; align-items:center;
+                margin-top:1.25rem; padding-top:1rem; border-top:1px solid #334155;">
+        <div>
+            {% if page > 1 %}
+            <a href="{{ url_for('logs', page=page - 1, doctor=selected_doctor or None, status=selected_status or None) }}"
+               class="btn btn-ghost btn-sm">← Zurück</a>
+            {% endif %}
+        </div>
+        <span style="color:#64748b; font-size:0.85rem;">Seite {{ page }} von {{ total_pages }}</span>
+        <div>
+            {% if page < total_pages %}
+            <a href="{{ url_for('logs', page=page + 1, doctor=selected_doctor or None, status=selected_status or None) }}"
+               class="btn btn-ghost btn-sm">Weiter →</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
     {% else %}
     <div style="text-align:center; padding:3rem;">
         <div style="font-size:3rem; margin-bottom:1rem;">📭</div>
+        {% if selected_doctor or selected_status %}
+        <p style="color:#64748b;">Keine Logs für diesen Filter gefunden.</p>
+        {% else %}
         <p style="color:#64748b;">Keine Logs vorhanden. Starte einen Test auf dem Dashboard!</p>
+        {% endif %}
     </div>
     {% endif %}
 </div>

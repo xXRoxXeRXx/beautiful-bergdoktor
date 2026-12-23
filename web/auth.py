@@ -1,11 +1,16 @@
 """
 Authentication routes (/login, /logout).
 """
-import hmac
 import logging
 from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 
-from web.security import csrf_protect, is_rate_limited, login_required, record_attempt
+from web.security import (
+    constant_time_equals,
+    csrf_protect,
+    is_rate_limited,
+    login_required,
+    record_attempt,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,10 +32,10 @@ def login():
         record_attempt(ip)
 
         # C-2: timing-safe credential comparison
-        user_ok = hmac.compare_digest(
+        user_ok = constant_time_equals(
             request.form.get('username', ''), current_app.config['WEB_USER']
         )
-        pass_ok = hmac.compare_digest(
+        pass_ok = constant_time_equals(
             request.form.get('password', ''), current_app.config['WEB_PASS']
         )
         if user_ok and pass_ok:

@@ -61,10 +61,15 @@ def generate_csrf_token() -> str:
     return session['csrf_token']
 
 
+def constant_time_equals(a: str, b: str) -> bool:
+    """Timing-safe string comparison (compare_digest rejects non-ASCII str arguments)."""
+    return hmac.compare_digest(a.encode('utf-8'), b.encode('utf-8'))
+
+
 def validate_csrf() -> bool:
     token = request.form.get('csrf_token', '')
     expected = session.get('csrf_token', '')
-    return bool(token and expected and hmac.compare_digest(token, expected))
+    return bool(token and expected and constant_time_equals(token, expected))
 
 
 def _safe_referrer_url() -> str:

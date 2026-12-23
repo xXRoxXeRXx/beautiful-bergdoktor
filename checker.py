@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 import html
 import json
 import logging
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,6 +22,9 @@ USER_AGENT = (
 
 # Doctolib API hard limit (days returned per request)
 DOCTOLIB_MAX_LIMIT = 15
+
+# Pause between consecutive requests for one doctor, to avoid tripping rate limits
+_BLOCK_PAUSE_SECS = 0.5
 
 # Longest look-ahead window selectable per doctor
 MAX_UPCOMING_DAYS = 365
@@ -91,6 +95,9 @@ def _fetch_availabilities(avail_url: str, start_date: date, doctor_name: str):
             http_err.code, doctor_name, body_preview,
         )
         return None, _http_error_to_user_message(http_err.code)
+    except OSError as net_err:
+        logger.error("run_check network error for doctor '%s': %s", doctor_name, net_err)
+        return None, f'Doctolib nicht erreichbar ({type(net_err).__name__})'
 
     response_text = raw.decode('utf-8')
 
@@ -99,7 +106,7 @@ def _fetch_availabilities(avail_url: str, start_date: date, doctor_name: str):
         return None, 'Leere Antwort von Doctolib (möglicherweise blockiert)'
 
     try:
-        return json.loads(response_text), None
+        data = json.loads(response_text)
     except json.JSONDecodeError as json_err:
         preview = response_text[:300]
         logger.error(
@@ -111,6 +118,11 @@ def _fetch_availabilities(avail_url: str, start_date: date, doctor_name: str):
             return None, 'Doctolib hat eine HTML-Seite zurückgegeben (Rate-Limit oder veraltete URL)'
         return None, 'Ungültige Antwort von Doctolib (kein JSON)'
 
+    if not isinstance(data, dict) or not isinstance(data.get('availabilities'), list):
+        logger.error("run_check: no availabilities list for doctor '%s'", doctor_name)
+        return None, 'Unerwartete Antwort von Doctolib (keine Verfügbarkeiten enthalten)'
+    return data, None
+
 
 def _next_slot_date(availabilities: dict):
     """Return the date of Doctolib's `next_slot` hint, or None if absent or malformed."""
@@ -118,6 +130,30 @@ def _next_slot_date(availabilities: dict):
         return date.fromisoformat(availabilities['next_slot'][:10])
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def _day_date(day: dict):
+    """Return the date of one availabilities entry, or None if absent or malformed."""
+    try:
+        return datetime.fromisoformat(day['date']).date()
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _next_block_start(block: dict, start: date):
+    """Return where the block after *block* begins, or None if no later slots exist."""
+    days = block['availabilities']
+    if not any(day.get('slots') for day in days):
+        # Doctolib names the next free slot when a block is empty
+        next_date = _next_slot_date(block)
+        if next_date is None:
+            return None
+        if next_date > start:
+            return next_date
+    last_day = max((d for d in map(_day_date, days) if d), default=None)
+    if last_day and last_day >= start:
+        return last_day + timedelta(days=1)
+    return start + timedelta(days=DOCTOLIB_MAX_LIMIT)
 
 
 def compute_cutoff_date(upcoming_days: int, today: date = None) -> date:
@@ -135,11 +171,8 @@ def extract_slot_entries(availabilities: dict, upcoming_days: int,
         slots = day.get('slots') or []
         if not slots:
             continue
-        try:
-            slot_date = datetime.fromisoformat(day['date']).date()
-        except (ValueError, KeyError, TypeError):
-            continue
-        if slot_date > cutoff:
+        slot_date = _day_date(day)
+        if slot_date is None or slot_date > cutoff:
             continue
         date_str = slot_date.isoformat()
         for slot in slots:
@@ -165,6 +198,8 @@ def check_and_log_doctor(doctor: Doctor, default_days: int, add_log_fn) -> Check
     status = 'success' if result.success else 'error'
     slots = result.slots_total
     msg = f"Found {slots} slots" if result.success else result.error
+    if result.incomplete_reason:
+        msg += f" (Zeitraum unvollständig geprüft: {result.incomplete_reason})"
     add_log_fn(doctor.name, slots, status, msg)
     return result
 
@@ -180,36 +215,31 @@ def run_check(doctor: Doctor, upcoming_days: int) -> CheckResult:
         validate_doctolib_url(avail_url, 'availabilities_url')
 
         today = date.today()
-        availabilities, error = _fetch_availabilities(avail_url, today, doctor_name)
-        if error:
-            return CheckResult(
-                doctor=doctor,
-                success=False,
-                upcoming_days=upcoming_days,
-                error=error,
-            )
-
-        # Filter slots to only those within the doctor's configured upcoming_days window.
         # upcoming_days=0 means "today only"; otherwise slots up to N days from now qualify.
         cutoff_date = compute_cutoff_date(upcoming_days, today=today)
 
-        # One request covers only DOCTOLIB_MAX_LIMIT days. When that block is empty,
-        # Doctolib names the next free slot, so one more request reaches it however
-        # far ahead it is.
-        next_date = _next_slot_date(availabilities)
-        block_is_empty = not any(day['slots'] for day in availabilities['availabilities'])
-        if block_is_empty and next_date and next_date <= cutoff_date:
-            followup, error = _fetch_availabilities(avail_url, next_date, doctor_name)
+        # One request covers only DOCTOLIB_MAX_LIMIT days, so page through the window.
+        slot_entries = []
+        incomplete_reason = ''
+        start = today
+        while start is not None and start <= cutoff_date:
+            if start != today:
+                time.sleep(_BLOCK_PAUSE_SECS)
+            block, error = _fetch_availabilities(avail_url, start, doctor_name)
             if error:
+                if slot_entries:
+                    # Still report what was found before the failing block
+                    incomplete_reason = error
+                    break
                 return CheckResult(
                     doctor=doctor,
                     success=False,
                     upcoming_days=upcoming_days,
                     error=error,
                 )
-            availabilities['availabilities'] += followup['availabilities']
+            slot_entries += extract_slot_entries(block, upcoming_days, today=today)
+            start = _next_block_start(block, start)
 
-        slot_entries = extract_slot_entries(availabilities, upcoming_days, today=today)
         earliest_slot = (
             min(date.fromisoformat(d) for _, d in slot_entries)
             if slot_entries else None
@@ -221,6 +251,7 @@ def run_check(doctor: Doctor, upcoming_days: int) -> CheckResult:
             upcoming_days=upcoming_days,
             slot_entries=slot_entries,
             earliest_slot=earliest_slot,
+            incomplete_reason=incomplete_reason,
         )
 
     except ValueError as e:

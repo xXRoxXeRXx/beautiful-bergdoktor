@@ -4,6 +4,7 @@ import pathlib
 from datetime import datetime
 from typing import Optional
 
+from checker import MAX_UPCOMING_DAYS
 from models import Doctor
 
 _raw_db_path = os.getenv('DB_PATH', '/data/bergdoktorbot.db')
@@ -23,6 +24,19 @@ _ALLOWED_SETTINGS = frozenset({
     'interval_minutes',
     'notify_only_new',
 })
+
+
+MIN_INTERVAL_MINUTES = 1
+MAX_INTERVAL_MINUTES = 60
+
+
+def _env_int(name: str, default: int, minimum: int, maximum: int) -> str:
+    """Read an integer setting from the environment, clamped to the allowed range."""
+    try:
+        value = int(os.getenv(name, ''))
+    except ValueError:
+        value = default
+    return str(max(minimum, min(maximum, value)))
 
 
 def get_connection():
@@ -71,12 +85,13 @@ def init_db():
         );
     ''')
 
-    # Seed default settings (won't overwrite existing values)
+    # Seed default settings, preferring the environment (won't overwrite existing values)
     defaults = {
         'telegram_bot_token': '',
         'telegram_chat_id':   '',
-        'upcoming_days':      '15',
-        'interval_minutes':   '5',
+        'upcoming_days':      _env_int('UPCOMING_DAYS', 15, 0, MAX_UPCOMING_DAYS),
+        'interval_minutes':   _env_int('INTERVAL_MINUTES', 5,
+                                       MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES),
         'notify_only_new':    'true',
     }
     for key, value in defaults.items():
@@ -142,6 +157,14 @@ def add_doctor(doctor: Doctor) -> None:
 
 def update_doctor(doctor: Doctor) -> None:
     conn = get_connection()
+    # Slots reported for a previous URL say nothing about the new one
+    conn.execute(
+        '''DELETE FROM notified_slots
+           WHERE doctor_key = ? AND EXISTS (
+               SELECT 1 FROM doctors WHERE id = ? AND availabilities_url <> ?
+           )''',
+        (doctor.dedup_key, doctor.id, doctor.availabilities_url)
+    )
     conn.execute(
         '''UPDATE doctors
            SET name = ?, availabilities_url = ?, booking_url = ?,
@@ -192,7 +215,10 @@ def get_logs(limit=200, offset=0, doctor_name=None, status=None):
     conn = get_connection()
     where_sql, params = _build_log_where(doctor_name=doctor_name, status=status)
     logs = conn.execute(
-        f'SELECT * FROM run_logs {where_sql} ORDER BY id DESC LIMIT ? OFFSET ?',
+        # Stored in UTC, returned in the container's local time for display
+        f'''SELECT id, datetime(timestamp, 'localtime') AS timestamp,
+                   doctor_name, slots_found, status, message
+            FROM run_logs {where_sql} ORDER BY id DESC LIMIT ? OFFSET ?''',
         (*params, limit, offset)
     ).fetchall()
     conn.close()
@@ -268,6 +294,19 @@ def add_notified_slots(doctor_key, entries):
         '''INSERT OR IGNORE INTO notified_slots (doctor_key, slot_key, slot_date)
            VALUES (?, ?, ?)''',
         [(str(doctor_key), key, sdate) for key, sdate in entries]
+    )
+    conn.commit()
+    conn.close()
+
+def forget_missing_slots(doctor_key, current_keys):
+    """Gemeldete Slots vergessen, die nicht mehr frei sind, damit sie erneut gemeldet werden können."""
+    missing = get_notified_slot_keys(doctor_key) - set(current_keys)
+    if not missing:
+        return
+    conn = get_connection()
+    conn.executemany(
+        'DELETE FROM notified_slots WHERE doctor_key = ? AND slot_key = ?',
+        [(str(doctor_key), key) for key in missing]
     )
     conn.commit()
     conn.close()

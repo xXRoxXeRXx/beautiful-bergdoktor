@@ -10,17 +10,14 @@ from web.security import csrf_protect, login_required
 
 settings_bp = Blueprint('settings', __name__)
 
-_MIN_INTERVAL_MINUTES = 1
-_MAX_INTERVAL_MINUTES = 60
-
 
 def _parse_interval_minutes(raw_value: str, default: int = 5) -> int:
-    """Parse and clamp interval_minutes to [_MIN_INTERVAL_MINUTES, _MAX_INTERVAL_MINUTES]."""
+    """Parse and clamp interval_minutes to the allowed range."""
     try:
         minutes = int(raw_value)
     except (TypeError, ValueError):
         minutes = default
-    return max(_MIN_INTERVAL_MINUTES, min(_MAX_INTERVAL_MINUTES, minutes))
+    return max(db.MIN_INTERVAL_MINUTES, min(db.MAX_INTERVAL_MINUTES, minutes))
 
 
 @settings_bp.route('/settings', methods=['GET', 'POST'])
@@ -32,14 +29,23 @@ def settings():
         new_token = request.form.get('telegram_bot_token', '').strip()
         chat_id = request.form.get('telegram_chat_id', '').strip()
         current = db.get_settings()
+        # Shown again on errors so no input is lost (except the token, which is never echoed)
+        submitted = {
+            **current,
+            'telegram_chat_id': chat_id,
+            'upcoming_days':    request.form.get('upcoming_days', current.get('upcoming_days')),
+            'interval_minutes': request.form.get('interval_minutes', current.get('interval_minutes')),
+        }
 
         if new_token and not is_valid_telegram_token(new_token):
             flash('Ungültiges Telegram-Bot-Token-Format.', 'error')
-            return render_template('settings.html', settings=current), 400
+            return render_template('settings.html', settings=submitted), 400
 
         if chat_id and not is_valid_telegram_chat_id(chat_id):
-            flash('Ungültige Telegram-Chat-ID (nur Zahlen, optional mit führendem Minus).', 'error')
-            return render_template('settings.html', settings=current), 400
+            flash('Ungültige Telegram-Chat-ID (Zahl, optional mit führendem Minus, oder @kanalname).', 'error')
+            if new_token:
+                flash('Bitte den neuen Bot-Token erneut eingeben – er wurde nicht gespeichert.', 'error')
+            return render_template('settings.html', settings=submitted), 400
 
         token_to_save = new_token if new_token else current.get('telegram_bot_token', '')
 

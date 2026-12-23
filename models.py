@@ -48,6 +48,8 @@ class CheckResult:
     slot_entries: list[tuple[str, str]] = field(default_factory=list)
     earliest_slot: Optional[date] = None
     error: str = ''
+    # Set when only part of the window could be fetched; slot_entries is then partial
+    incomplete_reason: str = ''
 
     @property
     def slots_total(self) -> int:

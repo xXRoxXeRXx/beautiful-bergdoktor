@@ -13,6 +13,8 @@ services:
       - DB_PATH=/data/bergdoktorbot.db
       # Keep internal container port fixed at 8080 so WEB_PORT in .env only controls the host port
       - WEB_PORT=8080
+      # Local time for notifications, logs and the meaning of "today"
+      - TZ=${TZ:-Europe/Berlin}
     volumes:
       - bot_data:/data
     ports:

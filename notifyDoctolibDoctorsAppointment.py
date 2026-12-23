@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from checker import check_and_log_doctor
 from models import Doctor
-from notifications import format_availability_message, send_telegram_message
+from notifications import build_availability_messages, send_telegram_message
 import database as db
 
 
@@ -22,7 +22,7 @@ def log(message):
     print(f"[{datetime.now()}] {message}")
 
 
-def get_doctors_from_env() -> list[Doctor]:
+def get_doctors_from_env(default_days: int = 15) -> list[Doctor]:
     """Fallback: read doctor configs from environment variables."""
     doctors = []
     doctor_numbers = set()
@@ -38,6 +38,7 @@ def get_doctors_from_env() -> list[Doctor]:
                 name=os.getenv(f'{prefix}NAME', f'Doctor {num}'),
                 availabilities_url=url,
                 booking_url=os.getenv(f'{prefix}BOOKING_URL', 'https://www.doctolib.de/'),
+                upcoming_days=default_days,
             ))
     # Legacy single-doctor fallback
     if not doctors:
@@ -47,6 +48,7 @@ def get_doctors_from_env() -> list[Doctor]:
                 name=os.getenv('APPOINTMENT_NAME') or 'Legacy Doctor',
                 availabilities_url=legacy_url,
                 booking_url=os.getenv('BOOKING_URL', 'https://www.doctolib.de/'),
+                upcoming_days=default_days,
             ))
     return doctors
 
@@ -62,7 +64,7 @@ def main():
     telegram_chat_id = settings.get('telegram_chat_id') or os.getenv('TELEGRAM_CHAT_ID', '')
 
     try:
-        default_days = int(settings.get('upcoming_days') or os.getenv('UPCOMING_DAYS', '15'))
+        default_days = int(settings.get('upcoming_days', '15'))
         if default_days < 0:
             default_days = 15
     except ValueError:
@@ -71,7 +73,7 @@ def main():
     doctors = db.get_active_doctors()
     if not doctors:
         log("No doctors in DB – falling back to environment variables")
-        doctors = get_doctors_from_env()
+        doctors = get_doctors_from_env(default_days)
 
     if not (telegram_token and telegram_chat_id):
         log("Configuration error – TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID required")
@@ -91,6 +93,13 @@ def main():
 
         if result.success:
             log(f"{doctor.name}: Found {result.slots_total} slots")
+            if result.incomplete_reason:
+                log(f"{doctor.name}: Window only partly checked – {result.incomplete_reason}")
+            else:
+                # Slots that are gone may be announced again if they reopen
+                db.forget_missing_slots(
+                    doctor.dedup_key, {key for key, _ in result.slot_entries}
+                )
         else:
             log(f"{doctor.name}: Error – {result.error}")
 
@@ -123,24 +132,20 @@ def main():
 
     log(f"{len(doctors_to_notify)} Arzt/Aerzte mit neuen Slots – Benachrichtigung wird vorbereitet...")
 
-    # ── Build message ────────────────────────────────────────────
-    message = format_availability_message(
+    # ── Send, remembering slots only after a successful send (so failures retry) ──
+    messages = build_availability_messages(
         doctors_to_notify, default_upcoming_days=default_days
     )
-
-    log(f"Sending Telegram message: {message[:80]}...")
-    sent, error = send_telegram_message(telegram_token, telegram_chat_id, message)
-    if sent:
+    for number, (message, covered_results) in enumerate(messages, start=1):
+        log(f"Sending Telegram message {number}/{len(messages)}: {message[:80]}...")
+        sent, error = send_telegram_message(telegram_token, telegram_chat_id, message)
+        if not sent:
+            log(f"Error sending message: {error}")
+            log("Versand fehlgeschlagen – Slots NICHT gemerkt, naechster Lauf versucht es erneut")
+            continue
         log("Message sent successfully!")
-    else:
-        log(f"Error sending message: {error}")
-
-    # ── Remember slots only after a successful send (so failures retry) ───────
-    if sent:
-        for result in doctors_to_notify:
+        for result in covered_results:
             db.add_notified_slots(result.doctor.dedup_key, result.slot_entries)
-    else:
-        log("Versand fehlgeschlagen – Slots NICHT gemerkt, naechster Lauf versucht es erneut")
 
 
 if __name__ == '__main__':

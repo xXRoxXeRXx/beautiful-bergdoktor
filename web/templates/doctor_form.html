@@ -4,7 +4,7 @@
 <div class="page-header">
     <div>
         <h2>{{ 'Arzt bearbeiten' if action == 'edit' else 'Arzt hinzufügen' }}</h2>
-        <p>{{ doctor.name if doctor else 'Neuen Doctolib-Arzt für die Terminüberwachung konfigurieren' }}</p>
+        <p>{{ doctor.name if action == 'edit' else 'Neuen Doctolib-Arzt für die Terminüberwachung konfigurieren' }}</p>
     </div>
     <a href="{{ url_for('doctors.doctors') }}" class="btn btn-ghost btn-sm">← Zurück zur Übersicht</a>
 </div>

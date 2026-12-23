@@ -144,15 +144,18 @@ For normal deployments, `.env` only needs the deployment secrets below; Telegram
 | Variable | Required | Description |
 |---|---|---|
 | `WEB_USER` | ✅ | Dashboard login username (no default — must be set) |
-| `WEB_PASS` | ✅ | Dashboard login password (no default — must be set) |
+| `WEB_PASS` | ✅ | Dashboard login password (no default — must be set, at least 8 characters) |
 | `FLASK_SECRET_KEY` | ✅ | Random 64-hex-char string for session signing — generate once with `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `WEB_PORT` | — | Port to expose the dashboard on (default: `8080`) |
+| `TZ` | — | Time zone for notifications, logs and the meaning of "today" (default: `Europe/Berlin`) |
+| `SESSION_COOKIE_SECURE` | — | Set to `true` when the dashboard is served via HTTPS |
+| `TRUST_PROXY_COUNT` | — | Number of reverse proxies in front of the app whose `X-Forwarded-*` headers are trusted (default: `0`). Only set this if the app is reachable exclusively through the proxy |
 
 ```bash
 # .env example
-WEB_USER=yourname
-WEB_PASS=a_strong_password
-FLASK_SECRET_KEY=76f34caf50ba0ddcc5ee123c443eafe71ab031953d7898b96e6132f2d28d3bf0
+WEB_USER=<your username>
+WEB_PASS=<a strong password>
+FLASK_SECRET_KEY=<output of the command above>
 WEB_PORT=8080
 ```
 
@@ -162,7 +165,8 @@ WEB_PORT=8080
 
 When running `notifyDoctolibDoctorsAppointment.py`, database values always take precedence, but the bot falls back to environment variables if the corresponding database entries are empty:
 
-- **Telegram & window:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `UPCOMING_DAYS` (default: `15`)
+- **Telegram:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+- **Window & interval:** `UPCOMING_DAYS` (default: `15`), `INTERVAL_MINUTES` (default: `5`, max. `60`) — only read when the database is first created; afterwards change them in the dashboard
 - **Multiple doctors** (used when no active doctors exist in SQLite): `DOCTOR_<N>_AVAILABILITIES_URL` (required per entry), `DOCTOR_<N>_NAME` (default: `Doctor <N>`), `DOCTOR_<N>_BOOKING_URL` (default: `https://www.doctolib.de/`)
 - **Single-doctor legacy fallback** (used when neither SQLite nor `DOCTOR_<N>_*` is set): `AVAILABILITIES_URL`, `APPOINTMENT_NAME` (default: `Legacy Doctor`), `BOOKING_URL` (default: `https://www.doctolib.de/`)
 
@@ -171,7 +175,7 @@ When running `notifyDoctolibDoctorsAppointment.py`, database values always take 
 | Setting | Description | Default |
 |---|---|---|
 | Telegram Bot Token | Token from @BotFather | — |
-| Telegram Chat ID | Group chat ID (negative number) | — |
+| Telegram Chat ID | Group chat ID (negative number) or `@channelname` of a public channel | — |
 | Standard-Zeitraum (Tage vorausschauen) | Global default days ahead to check (0 = today only, up to 365; pre-filled for new doctors and used as fallback when no per-doctor value is set) | 15 |
 | Check-Intervall | Minutes between checks — applied after the next cycle, no restart needed | 5 |
 
@@ -180,7 +184,7 @@ When running `notifyDoctolibDoctorsAppointment.py`, database values always take 
 To avoid repeated alerts for the same open appointments on every check cycle, the bot tracks previously reported slots in the SQLite `notified_slots` table:
 
 - **Enabled by default** via the `notify_only_new` setting in the SQLite `settings` table (default `'true'`; set to `'false'`, `'0'`, or `'no'` in the database to notify on every cycle even for already-seen slots).
-- **Automatic cleanup:** Expired slot entries (dates in the past) are removed before each notification check.
+- **Automatic cleanup:** Expired slot entries (dates in the past) are removed before each notification check. Slots that are no longer available are forgotten too, so you are alerted again if they reopen (e.g. after a cancellation). Changing a doctor's Availabilities URL also resets its reported slots.
 - **Retry on failure:** Slots are only marked as notified after the Telegram message is delivered successfully, so failed sends are retried on the next cycle.
 
 ### Doctor fields in the Web Dashboard
@@ -190,7 +194,7 @@ To avoid repeated alerts for the same open appointments on every check cycle, th
 | Name | Display name shown in Telegram and logs | ✅ |
 | Availabilities URL | Full `availabilities.json` URL from DevTools Network tab | ✅ |
 | Booking URL | Booking page URL on Doctolib | — |
-| Zeitraum prüfen | Per-doctor days ahead to check for slots (0 = today only, up to 365; beyond Doctolib's 15-day block, the bot jumps to the next free slot; defaults to the global setting) | — |
+| Zeitraum prüfen | Per-doctor days ahead to check for slots (0 = today only, up to 365; longer windows are fetched in 15-day blocks, so they need several requests per check; defaults to the global setting) | — |
 | Aktiv | Enable or disable without deleting | — |
 
 ---
@@ -267,7 +271,7 @@ This project has been security-audited and hardened against:
 
 | Risk | Mitigation |
 |---|---|
-| Default credentials | App refuses to start if `WEB_USER`/`WEB_PASS` are empty |
+| Default credentials | App refuses to start if `WEB_USER`, `WEB_PASS` or `FLASK_SECRET_KEY` are empty, too short or a published example value |
 | CSRF | All state-changing routes protected with `hmac.compare_digest` token |
 | SSRF | Only HTTPS URLs to `*.doctolib.de/.fr/.it` are accepted and fetched |
 | Timing attacks | Login uses `hmac.compare_digest` for both username and password |
@@ -284,7 +288,7 @@ This project has been security-audited and hardened against:
 | Problem | Solution |
 |---|---|
 | Dashboard not reachable | Check `WEB_PORT` in `.env` and that the container is running |
-| App refuses to start | `WEB_USER`, `WEB_PASS`, and `FLASK_SECRET_KEY` must all be set in `.env` |
+| App refuses to start | `WEB_USER`, `WEB_PASS`, and `FLASK_SECRET_KEY` must all be set in `.env` (own values, password ≥ 8 and secret key ≥ 32 characters) — see `docker compose logs bergdoktorbot` |
 | No Telegram notifications | Verify Token and Chat ID in the dashboard Settings |
 | HTTP 406 / 403 error for a doctor | The `availabilities.json` URL has expired — re-capture from DevTools |
 | HTTP 429 error | Doctolib is rate-limiting your IP — increase the check interval |

@@ -20,6 +20,27 @@ from web.security import generate_csrf_token
 from web.settings import settings_bp
 
 
+# Values published in .env.example or the README at some point – never valid secrets
+_PUBLISHED_PLACEHOLDERS = frozenset({
+    'changeme',
+    'changeme_with_a_strong_password',
+    'yourname',
+    'a_strong_password',
+    'replace_with_a_random_64_hex_character_string',
+    '76f34caf50ba0ddcc5ee123c443eafe71ab031953d7898b96e6132f2d28d3bf0',
+})
+_MIN_SECRET_KEY_LEN = 32
+_MIN_PASSWORD_LEN = 8
+
+
+def _reject_weak_value(name: str, value: str, min_length: int = 1) -> None:
+    """Raise RuntimeError if *value* is a published placeholder or too short."""
+    if value.strip() in _PUBLISHED_PLACEHOLDERS:
+        raise RuntimeError(f"{name} still has a publicly known example value. Please change it.")
+    if len(value) < min_length:
+        raise RuntimeError(f"{name} must be at least {min_length} characters long.")
+
+
 def create_app() -> Flask:
     """Create and configure the Flask web application."""
     flask_app = Flask(__name__)
@@ -31,6 +52,7 @@ def create_app() -> Flask:
             "FLASK_SECRET_KEY environment variable must be set. "
             "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
         )
+    _reject_weak_value('FLASK_SECRET_KEY', secret, _MIN_SECRET_KEY_LEN)
     flask_app.secret_key = secret
 
     # L-1 & session cookie hardening
@@ -46,6 +68,7 @@ def create_app() -> Flask:
         proxy_count = max(0, int(os.getenv('TRUST_PROXY_COUNT', '0')))
     except ValueError:
         proxy_count = 0
+    flask_app.config['TRUST_PROXY_COUNT'] = proxy_count
     if proxy_count > 0:
         from werkzeug.middleware.proxy_fix import ProxyFix
         flask_app.wsgi_app = ProxyFix(
@@ -63,6 +86,8 @@ def create_app() -> Flask:
             "WEB_USER and WEB_PASS environment variables must be set. "
             "The web interface will not start with default or empty credentials."
         )
+    _reject_weak_value('WEB_USER', web_user)
+    _reject_weak_value('WEB_PASS', web_pass, _MIN_PASSWORD_LEN)
     flask_app.config['WEB_USER'] = web_user
     flask_app.config['WEB_PASS'] = web_pass
 
@@ -104,7 +129,19 @@ def create_app() -> Flask:
 app = create_app()
 
 
-if __name__ == '__main__':
+def run_server() -> None:
+    """Serve the app via Waitress (blocking)."""
     from waitress import serve
-    port = int(os.getenv('WEB_PORT', '8080'))
-    serve(app, host='0.0.0.0', port=port, threads=4, ident='')
+    serve(
+        app,
+        host='0.0.0.0',
+        port=int(os.getenv('WEB_PORT', '8080')),
+        threads=4,
+        ident='',
+        # Waitress strips X-Forwarded-* by default; ProxyFix needs them behind a proxy
+        clear_untrusted_proxy_headers=app.config['TRUST_PROXY_COUNT'] == 0,
+    )
+
+
+if __name__ == '__main__':
+    run_server()

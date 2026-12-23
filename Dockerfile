@@ -17,6 +17,9 @@ COPY notifyDoctolibDoctorsAppointment.py .
 COPY entrypoint.py .
 COPY web/ ./web/
 
+# Local time for notifications, logs and the meaning of "today" (override with -e TZ=...)
+ENV TZ=Europe/Berlin
+
 # Create data directory
 RUN mkdir -p /data
 

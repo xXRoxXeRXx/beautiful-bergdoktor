@@ -6,7 +6,7 @@ import os
 import database as db
 from checker import MAX_UPCOMING_DAYS
 from models import CheckResult
-from notifications import format_availability_message, send_telegram_message
+from notifications import build_availability_messages, send_telegram_message
 
 
 def get_default_upcoming_days(settings: dict | None = None) -> int:
@@ -42,5 +42,11 @@ def build_and_send_telegram(results: list[CheckResult], upcoming_days: int = 15)
     if not available:
         return False, 'Keine Slots gefunden – keine Nachricht gesendet'
 
-    message = format_availability_message(available, default_upcoming_days=upcoming_days)
-    return send_telegram_message(token, chat_id, message)
+    messages = build_availability_messages(available, default_upcoming_days=upcoming_days)
+    for already_sent, (message, _) in enumerate(messages):
+        sent, error = send_telegram_message(token, chat_id, message)
+        if not sent:
+            if already_sent:
+                error = f'{error} – nur {already_sent} von {len(messages)} Nachrichten gesendet'
+            return False, error
+    return True, None

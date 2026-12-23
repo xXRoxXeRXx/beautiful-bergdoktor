@@ -57,27 +57,30 @@ def doctors():
 @csrf_protect
 def add_doctor():
     default_days = get_default_upcoming_days()
+    doctor = None
 
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
         availabilities_url = request.form.get('availabilities_url', '').strip()
         booking_url = request.form.get('booking_url', '').strip()
         upcoming_days = parse_upcoming_days(request.form, default=default_days)
+        # On errors the form is rendered again with the submitted values
+        doctor = Doctor(
+            name=name,
+            availabilities_url=availabilities_url,
+            booking_url=booking_url,
+            upcoming_days=upcoming_days,
+        )
 
         err = _validate_doctor_form(name, availabilities_url, booking_url)
         if err:
             flash(err, 'error')
         else:
-            db.add_doctor(Doctor(
-                name=name,
-                availabilities_url=availabilities_url,
-                booking_url=booking_url,
-                upcoming_days=upcoming_days,
-            ))
+            db.add_doctor(doctor)
             flash(f'Arzt "{name}" wurde hinzugefügt', 'success')
             return redirect(url_for('doctors.doctors'))
 
-    return render_template('doctor_form.html', doctor=None, action='add',
+    return render_template('doctor_form.html', doctor=doctor, action='add',
                            default_upcoming_days=default_days)
 
 
@@ -96,19 +99,21 @@ def edit_doctor(doctor_id):
         booking_url = request.form.get('booking_url', '').strip()
         active = request.form.get('active') == 'on'
         upcoming_days = parse_upcoming_days(request.form)
+        # On errors the form is rendered again with the submitted values
+        doctor = Doctor(
+            id=doctor_id,
+            name=name,
+            availabilities_url=availabilities_url,
+            booking_url=booking_url,
+            active=active,
+            upcoming_days=upcoming_days,
+        )
 
         err = _validate_doctor_form(name, availabilities_url, booking_url)
         if err:
             flash(err, 'error')
         else:
-            db.update_doctor(Doctor(
-                id=doctor_id,
-                name=name,
-                availabilities_url=availabilities_url,
-                booking_url=booking_url,
-                active=active,
-                upcoming_days=upcoming_days,
-            ))
+            db.update_doctor(doctor)
             flash(f'Arzt "{name}" wurde aktualisiert', 'success')
             return redirect(url_for('doctors.doctors'))
 

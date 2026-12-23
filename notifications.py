@@ -18,8 +18,12 @@ logger = logging.getLogger(__name__)
 SHORT_TERM_DAYS = 14
 MEDIUM_TERM_DAYS = 60
 
+# Telegram rejects longer texts. It counts after stripping the HTML, so measuring the
+# raw message stays on the safe side.
+TELEGRAM_MAX_LENGTH = 4096
+
 _TELEGRAM_TOKEN_RE = re.compile(r'^\d+:[A-Za-z0-9_-]{20,}$')
-_TELEGRAM_CHAT_ID_RE = re.compile(r'^-?\d{1,20}$')
+_TELEGRAM_CHAT_ID_RE = re.compile(r'^(?:-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,})$')
 
 
 def is_valid_telegram_token(token: str) -> bool:
@@ -28,7 +32,7 @@ def is_valid_telegram_token(token: str) -> bool:
 
 
 def is_valid_telegram_chat_id(chat_id: str) -> bool:
-    """Return True if *chat_id* is a valid numeric Telegram chat ID."""
+    """Return True if *chat_id* is a numeric Telegram chat ID or an @channelname."""
     return bool(chat_id and _TELEGRAM_CHAT_ID_RE.match(str(chat_id)))
 
 
@@ -114,3 +118,21 @@ def format_availability_message(results: list[CheckResult], default_upcoming_day
 
     message += f'{divider}\n🤖 <i>Der BergdoktorBot</i>'
     return message
+
+
+def build_availability_messages(results: list[CheckResult], default_upcoming_days: int = 15,
+                                now: datetime = None) -> list[tuple[str, list[CheckResult]]]:
+    """Split *results* into Telegram-sized messages, each paired with the results it covers."""
+    now = now or datetime.now()
+    messages = []
+    for result in results:
+        if messages:
+            batch = messages[-1][1] + [result]
+            text = format_availability_message(batch, default_upcoming_days, now)
+            if len(text) <= TELEGRAM_MAX_LENGTH:
+                messages[-1] = (text, batch)
+                continue
+        messages.append(
+            (format_availability_message([result], default_upcoming_days, now), [result])
+        )
+    return messages

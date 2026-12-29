@@ -91,9 +91,16 @@ def _fetch_availabilities(avail_url: str, start_date: date, doctor_name: str):
         raw = http_err.read()
         body_preview = raw[:200].decode('utf-8', errors='replace')
         logger.error(
-            "run_check HTTP %s for doctor '%s'. Response preview: %s",
-            http_err.code, doctor_name, body_preview,
+            "run_check HTTP %s for doctor '%s' (server=%s, cf-ray=%s, cf-mitigated=%s, "
+            "content-type=%s). Response preview: %s",
+            http_err.code, doctor_name,
+            http_err.headers.get('Server'), http_err.headers.get('CF-RAY'),
+            http_err.headers.get('cf-mitigated'), http_err.headers.get('Content-Type'),
+            body_preview,
         )
+        if http_err.code == 403 and _is_cloudflare_block(http_err.headers):
+            return None, ('Von Cloudflare blockiert (HTTP 403) – Bot-Schutz von Doctolib, '
+                          'die Arzt-URL ist wahrscheinlich nicht die Ursache')
         return None, _http_error_to_user_message(http_err.code)
     except OSError as net_err:
         logger.error("run_check network error for doctor '%s': %s", doctor_name, net_err)
@@ -273,6 +280,16 @@ def run_check(doctor: Doctor, upcoming_days: int) -> CheckResult:
             upcoming_days=upcoming_days,
             error=f'Unerwarteter Fehler: {type(e).__name__}',
         )
+
+
+def _is_cloudflare_block(headers) -> bool:
+    """Tell a refusal by Cloudflare itself from an error returned by Doctolib's API.
+
+    All responses pass through Cloudflare, but Doctolib's API answers with JSON while
+    Cloudflare's own block and challenge pages are HTML or plain text.
+    """
+    return ((headers.get('Server') or '').lower() == 'cloudflare'
+            and 'json' not in (headers.get('Content-Type') or '').lower())
 
 
 def _http_error_to_user_message(status_code: int) -> str:

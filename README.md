@@ -290,7 +290,8 @@ This project has been security-audited and hardened against:
 | Dashboard not reachable | Check `WEB_PORT` in `.env` and that the container is running |
 | App refuses to start | `WEB_USER`, `WEB_PASS`, and `FLASK_SECRET_KEY` must all be set in `.env` (own values, password ≥ 8 and secret key ≥ 32 characters) — see `docker compose logs bergdoktorbot` |
 | No Telegram notifications | Verify Token and Chat ID in the dashboard Settings |
-| HTTP 406 / 403 error for a doctor | The `availabilities.json` URL has expired — re-capture from DevTools |
+| HTTP 406 / 403 error for a doctor | The `availabilities.json` URL may have expired — re-capture from DevTools |
+| "Von Cloudflare blockiert (HTTP 403)" | Doctolib's bot protection refused the request before it reached Doctolib; re-capturing the URL is unlikely to help. Turn off any VPN/proxy, try another network, and increase the check interval. The container log shows the response details |
 | HTTP 429 error | Doctolib is rate-limiting your IP — increase the check interval |
 | Bot loop not starting | Run `docker compose logs bergdoktorbot` and check for Python errors |
 

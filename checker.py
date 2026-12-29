@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 import html
 import json
 import logging
+import os
 import time
 import urllib.error
 import urllib.parse
@@ -14,11 +15,14 @@ from models import CheckResult, Doctor
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = (
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 13_4) '
+# Doctolib's bot protection is more likely to refuse outdated browser versions,
+# so refresh this from time to time.
+_DEFAULT_USER_AGENT = (
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
     'AppleWebKit/537.36 (KHTML, like Gecko) '
-    'Chrome/114.0.0.0 Safari/537.36'
+    'Chrome/159.0.0.0 Safari/537.36'
 )
+USER_AGENT = os.getenv('USER_AGENT', '').strip() or _DEFAULT_USER_AGENT
 
 # Doctolib API hard limit (days returned per request)
 DOCTOLIB_MAX_LIMIT = 15

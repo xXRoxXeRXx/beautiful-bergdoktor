@@ -148,6 +148,7 @@ For normal deployments, `.env` only needs the deployment secrets below; Telegram
 | `FLASK_SECRET_KEY` | ✅ | Random 64-hex-char string for session signing — generate once with `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `WEB_PORT` | — | Port to expose the dashboard on (default: `8080`) |
 | `TZ` | — | Time zone for notifications, logs and the meaning of "today" (default: `Europe/Berlin`) |
+| `USER_AGENT` | — | Browser identification sent to Doctolib, without quotes (default: a recent Chrome version). Update it if Cloudflare blocks the checks |
 | `SESSION_COOKIE_SECURE` | — | Set to `true` when the dashboard is served via HTTPS |
 | `TRUST_PROXY_COUNT` | — | Number of reverse proxies in front of the app whose `X-Forwarded-*` headers are trusted (default: `0`). Only set this if the app is reachable exclusively through the proxy |
 
@@ -291,7 +292,7 @@ This project has been security-audited and hardened against:
 | App refuses to start | `WEB_USER`, `WEB_PASS`, and `FLASK_SECRET_KEY` must all be set in `.env` (own values, password ≥ 8 and secret key ≥ 32 characters) — see `docker compose logs bergdoktorbot` |
 | No Telegram notifications | Verify Token and Chat ID in the dashboard Settings |
 | HTTP 406 / 403 error for a doctor | The `availabilities.json` URL may have expired — re-capture from DevTools |
-| "Von Cloudflare blockiert (HTTP 403)" | Doctolib's bot protection refused the request before it reached Doctolib; re-capturing the URL is unlikely to help. Turn off any VPN/proxy, try another network, and increase the check interval. The container log shows the response details |
+| "Von Cloudflare blockiert (HTTP 403)" | Doctolib's bot protection refused the request before it reached Doctolib; re-capturing the URL is unlikely to help. Set `USER_AGENT` in `.env` to the value of a current browser and recreate the container (`docker compose up -d`), turn off any VPN/proxy, try another network, and increase the check interval. The container log shows the response details |
 | HTTP 429 error | Doctolib is rate-limiting your IP — increase the check interval |
 | Bot loop not starting | Run `docker compose logs bergdoktorbot` and check for Python errors |
 
